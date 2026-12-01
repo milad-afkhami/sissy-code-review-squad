@@ -40,17 +40,13 @@ Translate `@agents/<name>.md` and Claude `Task` / `TaskOutput` calls to Antigrav
 
 - `TypeName`: `"self"` (gives the subagent full access to `read_file`, `run_command`, and `call_mcp_tool`).
 - `Role`: short descriptive title (e.g., `"MR Metadata Parser"`, `"Security Reviewer"`, `"Thread Evaluator"`).
-- `Model`: map the canonical agent file's `model` frontmatter to Antigravity's `Model` parameter:
-
-| Canonical tier | Antigravity `Model` | Agents |
-| --- | --- | --- |
-| `haiku` | `"flash"` | `parse-mr-metadata.md`, `fetch-mr-diffs.md` |
-| `sonnet` | `"inherit"` | `discovery.md`, `classify-mr-discussions.md`, `thread-evaluator.md`, `accessibility.md`, `code-quality.md`, `git.md`, `performance.md`, `qa.md`, `react.md`, `seo.md`, `styling.md`, `test-confidence.md`, `typescript.md` |
-| `opus` | `"pro"` | `security.md` |
-
+- `Model`: map the canonical agent's `model` frontmatter tier directly (do not maintain a hardcoded per-agent list):
+  - `haiku` → `"flash"` (exception: run `fetch-mr-diffs` on `"inherit"` so 40-character `diff_refs` SHAs and large diffs are preserved verbatim)
+  - `sonnet` (or unspecified) → `"inherit"`
+  - `opus` → `"pro"`
 - `Prompt`:
   1. Tell the subagent to read its canonical agent file completely via `read_file` using the absolute path `{canonical_root}/agents/<name>.md`, and follow it verbatim. Do not preload or summarize the agent file in the orchestrator.
-  2. Include the exact canonical inputs required by the command (e.g., for `sissy-squad`: embedded `rules/code-review-standards.md`, MR Context, Project Root worktree path, Diff Refs, Architecture Context, Changed Files / diffs).
+  2. For `sissy-squad` review agents, tell each subagent to read `{canonical_root}/rules/code-review-standards.md` completely via `read_file` instead of copy-pasting the full standards text into every prompt, and pass the canonical MR Context, Project Root worktree path, Diff Refs, Architecture Context, and Changed Files / diff path.
   3. Include this brief Antigravity tool note so the subagent uses the right MCP syntax:
      > Host translation: translate every `mcp__gitlab-mcp__<operation>` call to `call_mcp_tool(ServerName="gitlab-mcp", ToolName="<operation>", Arguments={...})` with string `project_id` and `merge_request_iid`.
 
@@ -64,8 +60,7 @@ Translate `@agents/<name>.md` and Claude `Task` / `TaskOutput` calls to Antigrav
 ## Large Tool Outputs and Diffs
 
 - When `run_command` or `call_mcp_tool` truncates output and saves the full payload to a file, read the saved file completely (paging via `read_file` or a small `python3` snippet in `run_command`) — never reconstruct diffs or JSON from a truncated preview.
-- Verify that `diff_refs` SHAs (`base_sha`, `head_sha`, `start_sha`) returned by `fetch-mr-diffs` are complete 40-character hex strings before spawning review agents; if any SHA is shorter or malformed, fetch `diff_refs` directly via `call_mcp_tool(ServerName="gitlab-mcp", ToolName="get_merge_request", ...)` so inline thread positions never fail validation.
-- In `sissy-squad`, if the full unified diff is large enough to strain a single prompt, save the complete diff to a run-specific file under `/tmp/sissy-agy-XXXXXX/mr_diff.txt`, pass the file list and per-file metadata inline, and give every reviewer the exact diff file path plus `{worktree_path}` so each reviewer reads the full diff and worktree files directly.
+- In `sissy-squad`, save the fetched MR diff payload to a run-specific file under `/tmp/sissy-agy-XXXXXX/` and pass its path alongside the changed-file list and `{worktree_path}` so every reviewer reads the full diff and worktree files directly without bloating the orchestrator prompt.
 
 ## Interactive Picker (`zenity`)
 
