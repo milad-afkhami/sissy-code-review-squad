@@ -55,7 +55,26 @@ $sissy-squad <MR_URL>
 $follow-up-review <MR_URL>
 ```
 
-`clear-mr-comments` remains a Claude Code-only command.
+`clear-mr-comments` remains a Claude Code and Antigravity command.
+
+## Antigravity (Desktop & CLI) Installation
+
+Install the native Antigravity plugin bundle from `antigravity-plugin/` using the bundled installer (which materializes the canonical symlinks, runs `agy plugin validate --strict`, and installs via `agy plugin install`):
+
+```bash
+python3 scripts/install_antigravity_plugin.py --replace
+agy plugin list
+```
+
+The Antigravity plugin exposes all three skills without modifying canonical prompts:
+
+```text
+/sissy-squad <MR_URL>
+/follow-up-review <MR_URL>
+/clear-mr-comments <MR_URL>
+```
+
+Ensure `gitlab-mcp` is configured in `~/.gemini/config/mcp_config.json`.
 
 ## Verify GitLab MCP
 

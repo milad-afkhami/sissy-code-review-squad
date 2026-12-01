@@ -17,12 +17,13 @@ completion without asking for separate approval at each step.
 
 ## Version Files
 
-Keep the version synchronized in all four files:
+Keep the version synchronized in all five files:
 
 1. `package.json`
 2. `.claude-plugin/plugin.json`
 3. `.claude-plugin/marketplace.json`
 4. `.codex-plugin/plugin.json`
+5. `antigravity-plugin/plugin.json`
 
 Use semantic versioning: patch for compatible fixes, minor for compatible
 features, and major for breaking changes.
@@ -43,6 +44,7 @@ paths = (
     Path(".claude-plugin/plugin.json"),
     Path(".claude-plugin/marketplace.json"),
     Path(".codex-plugin/plugin.json"),
+    Path("antigravity-plugin/plugin.json"),
 )
 versions = {str(path): json.loads(path.read_text())["version"] for path in paths}
 print(versions)
@@ -62,6 +64,8 @@ python3 -m json.tool .claude-plugin/plugin.json >/dev/null
 python3 -m json.tool .claude-plugin/marketplace.json >/dev/null
 python3 -m json.tool .codex-plugin/plugin.json >/dev/null
 python3 -m json.tool .agents/plugins/marketplace.json >/dev/null
+python3 -m json.tool antigravity-plugin/plugin.json >/dev/null
+agy plugin validate --strict antigravity-plugin
 python3 - <<'PY'
 import shutil
 import subprocess
