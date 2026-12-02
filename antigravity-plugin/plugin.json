@@ -1,0 +1,20 @@
+{
+  "name": "sissy-code-review-squad",
+  "displayName": "Sissy Code Review Squad",
+  "version": "2.7.0",
+  "description": "Multi-agent code review plugin for GitLab merge requests. 11 specialized AI agents review accessibility, security, performance, SEO, styling, code quality, React, TypeScript, Git hygiene, QA, and test confidence.",
+  "author": {
+    "name": "Milad Afkhami",
+    "url": "https://github.com/milad-afkhami"
+  },
+  "homepage": "https://github.com/milad-afkhami/sissy-code-review-squad#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/milad-afkhami/sissy-code-review-squad"
+  },
+  "suggestedPrompts": [
+    "/sissy-squad https://gitlab.com/your-org/your-project/-/merge_requests/123",
+    "/follow-up-review https://gitlab.com/your-org/your-project/-/merge_requests/123",
+    "/clear-mr-comments https://gitlab.com/your-org/your-project/-/merge_requests/123"
+  ]
+}
