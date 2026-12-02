@@ -53,7 +53,8 @@ Restart Codex after installation so it discovers the new skills.
    $sissy-squad https://gitlab.com/your-org/your-project/-/merge_requests/123
    ```
 
-On each run, a zenity dialog asks which agents to enable (saved to
+On each run, a zenity dialog shows MR-based agent recommendations (without
+prefilling your saved checkboxes) and asks which agents to enable (saved to
 `.sissy/review-config.yml`). The squad then reviews the MR in an **isolated git
 worktree** — your working tree, including uncommitted changes, is never touched —
 and posts comments directly to GitLab.
@@ -140,11 +141,11 @@ These files help the Discovery agent provide project-specific context to reviewe
 │  1. PARSE MR METADATA                                       │
 │     └── Extract project ID and MR IID from URL              │
 │                                                             │
-│  2. CONFIGURE AGENTS                                        │
-│     └── zenity picker → write .sissy/review-config.yml      │
-│                                                             │
-│  3. FETCH MR DATA                                           │
+│  2. FETCH MR DATA                                           │
 │     └── Get MR details + diffs (incl. source branch)        │
+│                                                             │
+│  3. CONFIGURE AGENTS                                        │
+│     └── recommend agents → zenity picker → review-config    │
 │                                                             │
 │  4. PROVISION WORKTREE                                      │
 │     └── Detached mirror of origin/<source_branch> in /tmp   │

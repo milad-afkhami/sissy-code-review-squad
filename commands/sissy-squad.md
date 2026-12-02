@@ -12,8 +12,8 @@ isolated git worktree that never touches your working tree.
 
 This is a single self-contained command — there is no separate setup step:
 
-1. Parses the MR URL
-2. Asks which agents to run (zenity picker) and saves your choice
+1. Parses the MR URL and fetches the MR metadata + diffs
+2. Asks which agents to run (zenity picker with MR-based recommendations, without prefilling your saved checkboxes) and saves your choice
 3. Provisions an isolated worktree checked out to the MR's **source branch**
 4. Runs Architecture Discovery + the enabled review agents in parallel against that worktree
 5. Posts a summary and removes the worktree
@@ -47,6 +47,20 @@ Read and execute the parser agent instructions from `@agents/parse-mr-metadata.m
 - `mr_iid`
 - `project_path`
 
+### Step 2b: Fetch MR Data (Once)
+
+Spawn the MR Diff Fetcher Agent now (before the agent picker) so its diff and metadata can power the picker's MR-based agent recommendations and then be reused for the rest of the review without fetching twice:
+
+Read and execute the fetcher agent instructions from `@agents/fetch-mr-diffs.md` with:
+- `project_id`: from Step 2
+- `mr_iid`: from Step 2
+- No `file_filter` (fetch all files — sissy-squad needs the full diff)
+
+Wait for the agent to complete. Parse its JSON output to get:
+- `title`, `author`, `source_branch`, `target_branch`, `description`, `labels`
+- `diff_refs` (base_sha, head_sha, start_sha)
+- `changed_files`: array of `{new_path, old_path, new_file, deleted_file, diff}`
+
 ### Step 3: Configure Agents (Interactive)
 
 Pick which of the 11 agents run and save the choice to `.sissy/review-config.yml`
@@ -73,28 +87,51 @@ Read `.sissy/review-config.yml` from the current directory. Build a map of
 `react`, `typescript`, `git`, `qa`, `test-confidence`). Any absent key — or a missing file — defaults
 to `true`.
 
-**3b. Check zenity.** Run `zenity --version`. If it fails — or `$DISPLAY` and `$WAYLAND_DISPLAY` are both empty (a headless session) — print `⚠️ Agent picker unavailable — using existing agent config.` and skip to Step 4 using the map from 3a. Otherwise a display exists, so show the picker; do not skip it because the session "seems" background.
+**3b. Check zenity and determine MR-based recommendations.** Run `zenity --version`. If it fails — or `$DISPLAY` and `$WAYLAND_DISPLAY` are both empty (a headless session) — print `⚠️ Agent picker unavailable — using existing agent config.` and skip to Step 4 using the map from 3a. Otherwise a display exists, so show the picker; do not skip it because the session "seems" background.
 
-**3c. Show the picker and write the config in ONE bash block** (selection and file write share a shell). The dialog blocks until the user clicks — run it foreground with a long timeout (Bash `timeout: 600000`); do not background it, wrap it in `timeout`, or kill it. Substitute each `{{KEY}}` with `TRUE`/`FALSE` from 3a, and `{project_path}`/`{mr_iid}` with the values from Step 2 (so the picker shows which project and MR this overlay is for):
+Using the MR metadata and `changed_files` diffs already fetched in Step 2b, decide **inline** (no extra subagent or script needed) which of the 11 agents are genuinely worth running on this MR. Be selective — recommend an agent only when the actual changes meaningfully touch its domain, not merely because a file extension matches (for example, a one-line copy tweak in a `.tsx` file does not need `performance`, `react`, or `security`):
+
+- `accessibility`: UI markup/interactive elements changed (semantic HTML, forms, dialogs, focus, ARIA, images)
+- `security`: auth/session/token/permission flows, API/backend handlers, untrusted input/HTML injection sinks, secrets/env/CI/infra or dependency changes
+- `performance`: rendering/effect/hook/state/data-fetching logic, bundle/build config, heavy loops/queries, or media assets
+- `seo`: public pages/routes, SSR/metadata/head tags, sitemap/robots, structured data, or crawlability changes
+- `styling`: stylesheets, Tailwind/theme/design-system tokens, layout/responsive/RTL styling changes
+- `code-quality`: non-trivial logic, refactors, or newly added code where readability/structure matters
+- `react`: React components, hooks, context, state management, or Next.js client/server boundaries
+- `typescript`: TypeScript types, interfaces, generics, assertions, or `tsconfig` changes
+- `git`: large/multi-concern MR structure, missing MR description on a non-trivial change, CI/repo/lockfile changes, or leftover debug statements
+- `qa`: production behavior changes, bug fixes, edge cases, or ticketed feature requirements
+- `test-confidence`: test files changed, or non-trivial production logic changed that warrants test-confidence review
+
+From your selection, build:
+- `{{REC_<KEY>}}`: `"⭐ Yes"` for each recommended agent, `"—"` for all others
+- `{recommended_summary}`: comma-separated list of the recommended canonical agent keys (e.g. `react, typescript, styling`), or `"None strongly indicated"` if none apply (keep strictly to canonical keys/plain text — no quotes, `$`, backticks, or `<`/`>`/`&` characters)
+
+**3c. Show the picker and write the config in ONE bash block** (selection and file write share a shell). The dialog blocks until the user clicks — run it foreground with a long timeout (Bash `timeout: 600000`); do not background it, wrap it in `timeout`, or kill it.
+
+- Substitute each `{{KEY}}` strictly with `TRUE`/`FALSE` from `.sissy/review-config.yml` (Step 3a) — **never prefill or override checkboxes with the recommendations**.
+- Substitute each `{{REC_KEY}}` and `{recommended_summary}` from Step 3b, and `{project_path}`/`{mr_iid}` with the values from Step 2:
 
 ```bash
 SELECTED_AGENTS=$(zenity --list --checklist \
   --title="Sissy Code Review Squad" \
   --text="Reviewing {project_path} — MR !{mr_iid}
-Select agents to enable for this review:" \
-  --column="✓" --column="Agent" --column="Focus" \
-  --width=520 --height=420 \
-  {{ACCESSIBILITY}}  "accessibility"  "🦯  Colorblind Sissy — WCAG, ARIA, semantic HTML" \
-  {{SECURITY}}       "security"       "🔒  SecuSissy — XSS, secrets, auth" \
-  {{PERFORMANCE}}    "performance"    "⚡  TurboSissy — Re-renders, bundle, CWV" \
-  {{SEO}}            "seo"            "🌐  Canonical Sissy — Crawlability, meta, SSR" \
-  {{STYLING}}        "styling"        "🎨  ChicSissy — Tailwind, design system, RTL" \
-  {{CODE_QUALITY}}   "code-quality"   "🧹  KISS Sissy — Readability, DRY, naming" \
-  {{REACT}}          "react"          "⚛️  Hooked Sissy — Hooks, components, state" \
-  {{TYPESCRIPT}}     "typescript"     "📝  Unknown Sissy — Type safety, inference" \
-  {{GIT}}            "git"            "📚  Detached-HEAD Sissy — Commits, PR structure" \
-  {{QA}}             "qa"             "✅  BugSlayer Sissy — Requirements, bugs, tests" \
-  {{TEST_CONFIDENCE}} "test-confidence" "🧪  HardToPlease Sissy — Test confidence, meaningful scenarios" \
+Recommended for this MR: {recommended_summary}
+Select agents to enable (checkboxes reflect your saved config):" \
+  --column="✓" --column="Agent" --column="Rec" --column="Focus" \
+  --print-column=2 \
+  --width=640 --height=460 \
+  {{ACCESSIBILITY}}   "accessibility"   "{{REC_ACCESSIBILITY}}"   "🦯  Colorblind Sissy — WCAG, ARIA, semantic HTML" \
+  {{SECURITY}}        "security"        "{{REC_SECURITY}}"        "🔒  SecuSissy — XSS, secrets, auth" \
+  {{PERFORMANCE}}     "performance"     "{{REC_PERFORMANCE}}"     "⚡  TurboSissy — Re-renders, bundle, CWV" \
+  {{SEO}}             "seo"             "{{REC_SEO}}"             "🌐  Canonical Sissy — Crawlability, meta, SSR" \
+  {{STYLING}}         "styling"         "{{REC_STYLING}}"         "🎨  ChicSissy — Tailwind, design system, RTL" \
+  {{CODE_QUALITY}}    "code-quality"    "{{REC_CODE_QUALITY}}"    "🧹  KISS Sissy — Readability, DRY, naming" \
+  {{REACT}}           "react"           "{{REC_REACT}}"           "⚛️  Hooked Sissy — Hooks, components, state" \
+  {{TYPESCRIPT}}      "typescript"      "{{REC_TYPESCRIPT}}"      "📝  Unknown Sissy — Type safety, inference" \
+  {{GIT}}             "git"             "{{REC_GIT}}"             "📚  Detached-HEAD Sissy — Commits, PR structure" \
+  {{QA}}              "qa"              "{{REC_QA}}"              "✅  BugSlayer Sissy — Requirements, bugs, tests" \
+  {{TEST_CONFIDENCE}} "test-confidence" "{{REC_TEST_CONFIDENCE}}" "🧪  HardToPlease Sissy — Test confidence, meaningful scenarios" \
   --separator=",")
 
 if [ $? -ne 0 ]; then
@@ -127,29 +164,10 @@ If the resulting enabled set is **empty**, stop and print `No agents enabled —
 
 Store the enabled set as `{enabled_agents}`.
 
-> **Future idea (not implemented yet):** based on the changed files / MR diff, suggest a
-> recommended subset of agents to enable and pre-check those in the picker (instead of
-> defaulting every absent key to `true`). Deferred for now — the picker only identifies the
-> project and MR; it does not yet recommend which agents to activate.
-
-### Step 4: Fetch MR Data (Once)
-
-Spawn the MR Diff Fetcher Agent:
-
-Read and execute the fetcher agent instructions from `@agents/fetch-mr-diffs.md` with:
-- `project_id`: from Step 2
-- `mr_iid`: from Step 2
-- No `file_filter` (fetch all files — sissy-squad needs the full diff)
-
-Wait for the agent to complete. Parse its JSON output to get:
-- `title`, `author`, `source_branch`, `target_branch`, `description`, `labels`
-- `diff_refs` (base_sha, head_sha, start_sha)
-- `changed_files`: array of `{new_path, old_path, new_file, deleted_file, diff}`
-
-### Step 5: Provision the Isolated Worktree
+### Step 4: Provision the Isolated Worktree
 
 Create a detached worktree mirroring the MR's `source_branch`. This never touches
-your working tree. Substitute `{source_branch}` with the value from Step 4:
+your working tree. Substitute `{source_branch}` with the value from Step 2b:
 
 ```bash
 # Reclaim registry entries whose worktree directory is already gone (e.g. cleared
@@ -170,21 +188,21 @@ Interpret the output:
 - `FETCH_FAILED` → **stop** and print `❌ git fetch failed. Check your network connection and remote configuration.`
 - `BRANCH_MISSING` → **stop** and print `❌ origin/{source_branch} not found — has the MR's source branch been pushed?`
 - `WORKTREE_FAILED` → **stop** and print `❌ Could not create the review worktree. If you're in a restricted or sandboxed environment, check that $TMPDIR (or /tmp) is writable.`
-- `WORKTREE_PATH=<path>` → store `<path>` as `{worktree_path}` for Step 6 and Step 10.
+- `WORKTREE_PATH=<path>` → store `<path>` as `{worktree_path}` for Step 5 and Step 10.
 
-### Step 6: Architecture Discovery
+### Step 5: Architecture Discovery
 
 **Before spawning review agents**, spawn the Architecture Discovery agent to gather project context.
 
 Read and execute the discovery agent instructions from `@agents/discovery.md` with:
 
-- **Project Root**: {worktree_path from Step 5}
+- **Project Root**: {worktree_path from Step 4}
 - **Changed Files**: List all file paths from the diff, one per line
 - **MR Description**: {MR description if available}
 
 **Wait for the Discovery Agent to complete** and store its output as `{architecture_context}`.
 
-### Step 6b: Read Code Review Standards
+### Step 6: Read Code Review Standards
 
 **CRITICAL:** Before spawning review agents, read the code review standards file:
 
@@ -219,7 +237,7 @@ Each agent prompt should include:
 
 ### Project Root (isolated worktree, checked out to the MR's source branch)
 
-{worktree_path from Step 5}
+{worktree_path from Step 4}
 
 Read the full changed files and their neighbors here when the diff hunk alone is
 ambiguous (server/client boundaries, existing image dimensions, whether a dynamic
@@ -395,14 +413,14 @@ Where `{title}` is the MR title, `{verdict}` is one of `✅ APPROVED`, `⚠️ C
 ### Step 10: Clean Up the Worktree
 
 The review is complete — remove the isolated worktree. Substitute `{worktree_path}`
-with the path captured in Step 5:
+with the path captured in Step 4:
 
 ```bash
 git worktree remove --force "{worktree_path}" 2>/dev/null
 git worktree prune
 ```
 
-Run this even if earlier steps (Steps 6–9) reported issues, so no worktree is left behind.
+Run this even if earlier steps (Steps 5–9) reported issues, so no worktree is left behind.
 
 ## Pipeline Overview
 
@@ -411,15 +429,15 @@ Run this even if earlier steps (Steps 6–9) reported issues, so no worktree is 
 2. **PARSE MR METADATA** → Task(parse-mr-metadata)
    - Output: `{project_id, mr_iid, project_path}` JSON
 
-3. **CONFIGURE AGENTS** → migrate/read `.sissy/review-config.yml` → zenity picker → write `.sissy/review-config.yml` (bash) → `{enabled_agents}`
+2b. **FETCH MR DATA** → Task(fetch-mr-diffs) → includes `source_branch` and `changed_files`
 
-4. **FETCH MR DATA** → Task(fetch-mr-diffs) → includes `source_branch`
+3. **CONFIGURE AGENTS** → migrate/read `.sissy/review-config.yml` → determine MR-based recommendations inline → zenity picker (advisory recommendations only, checkboxes from saved config) → write `.sissy/review-config.yml` (bash) → `{enabled_agents}`
 
-5. **PROVISION WORKTREE** → prune orphans → fetch → `git worktree add --detach origin/<source_branch>` → `{worktree_path}`
+4. **PROVISION WORKTREE** → prune orphans → fetch → `git worktree add --detach origin/<source_branch>` → `{worktree_path}`
 
-6. **ARCHITECTURE DISCOVERY** → Task(discovery, Project Root = worktree)
+5. **ARCHITECTURE DISCOVERY** → Task(discovery, Project Root = worktree)
 
-6b. **READ CODE REVIEW STANDARDS** → Read `${CLAUDE_PLUGIN_ROOT}/rules/code-review-standards.md` (to embed)
+6. **READ CODE REVIEW STANDARDS** → Read `${CLAUDE_PLUGIN_ROOT}/rules/code-review-standards.md` (to embed)
 
 7. **SPAWN ENABLED REVIEW AGENTS** (parallel, single message) → Task × enabled_agents
    - Each receives embedded Code Review Standards + Diffs + Architecture Context + Project Root (worktree)
