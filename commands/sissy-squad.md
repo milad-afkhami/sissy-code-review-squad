@@ -87,24 +87,30 @@ Read `.sissy/review-config.yml` from the current directory. Build a map of
 `react`, `typescript`, `git`, `qa`, `test-confidence`). Any absent key — or a missing file — defaults
 to `true`.
 
-**3b. Check zenity and compute MR-based recommendations.** Run `zenity --version`. If it fails — or `$DISPLAY` and `$WAYLAND_DISPLAY` are both empty (a headless session) — print `⚠️ Agent picker unavailable — using existing agent config.` and skip to Step 4 using the map from 3a. Otherwise a display exists, so show the picker; do not skip it because the session "seems" background.
+**3b. Check zenity and determine MR-based recommendations.** Run `zenity --version`. If it fails — or `$DISPLAY` and `$WAYLAND_DISPLAY` are both empty (a headless session) — print `⚠️ Agent picker unavailable — using existing agent config.` and skip to Step 4 using the map from 3a. Otherwise a display exists, so show the picker; do not skip it because the session "seems" background.
 
-Compute advisory recommendations from the MR data fetched in Step 2b by running:
+Using the MR metadata and `changed_files` diffs already fetched in Step 2b, decide **inline** (no extra subagent or script needed) which of the 11 agents are genuinely worth running on this MR. Be selective — recommend an agent only when the actual changes meaningfully touch its domain, not merely because a file extension matches (for example, a one-line copy tweak in a `.tsx` file does not need `performance`, `react`, or `security`):
 
-```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/recommend_agents.py" --input "<mr_json_path>"
-```
+- `accessibility`: UI markup/interactive elements changed (semantic HTML, forms, dialogs, focus, ARIA, images)
+- `security`: auth/session/token/permission flows, API/backend handlers, untrusted input/HTML injection sinks, secrets/env/CI/infra or dependency changes
+- `performance`: rendering/effect/hook/state/data-fetching logic, bundle/build config, heavy loops/queries, or media assets
+- `seo`: public pages/routes, SSR/metadata/head tags, sitemap/robots, structured data, or crawlability changes
+- `styling`: stylesheets, Tailwind/theme/design-system tokens, layout/responsive/RTL styling changes
+- `code-quality`: non-trivial logic, refactors, or newly added code where readability/structure matters
+- `react`: React components, hooks, context, state management, or Next.js client/server boundaries
+- `typescript`: TypeScript types, interfaces, generics, assertions, or `tsconfig` changes
+- `git`: large/multi-concern MR structure, missing MR description on a non-trivial change, CI/repo/lockfile changes, or leftover debug statements
+- `qa`: production behavior changes, bug fixes, edge cases, or ticketed feature requirements
+- `test-confidence`: test files changed, or non-trivial production logic changed that warrants test-confidence review
 
-(Or pipe the Step 2b JSON on stdin if it was not saved to a file.) Parse its JSON output to get:
-- `agents.<key>.badge` (`"⭐ Yes"` or `"—"`) for each of the 11 agents
-- `summary` (the Zenity-safe recommended agents summary line)
-
-If the recommender script fails for any reason, fall back to `"—"` for all `{{REC_*}}` badges and `"Unavailable"` for `{recommended_summary}` — never block the picker.
+From your selection, build:
+- `{{REC_<KEY>}}`: `"⭐ Yes"` for each recommended agent, `"—"` for all others
+- `{recommended_summary}`: comma-separated list of the recommended canonical agent keys (e.g. `react, typescript, styling`), or `"None strongly indicated"` if none apply (keep strictly to canonical keys/plain text — no quotes, `$`, backticks, or `<`/`>`/`&` characters)
 
 **3c. Show the picker and write the config in ONE bash block** (selection and file write share a shell). The dialog blocks until the user clicks — run it foreground with a long timeout (Bash `timeout: 600000`); do not background it, wrap it in `timeout`, or kill it.
 
 - Substitute each `{{KEY}}` strictly with `TRUE`/`FALSE` from `.sissy/review-config.yml` (Step 3a) — **never prefill or override checkboxes with the recommendations**.
-- Substitute each `{{REC_KEY}}` with `agents.<key>.badge` (`⭐ Yes` or `—`) from Step 3b, `{recommended_summary}` with `summary` from Step 3b, and `{project_path}`/`{mr_iid}` with the values from Step 2:
+- Substitute each `{{REC_KEY}}` and `{recommended_summary}` from Step 3b, and `{project_path}`/`{mr_iid}` with the values from Step 2:
 
 ```bash
 SELECTED_AGENTS=$(zenity --list --checklist \
@@ -425,7 +431,7 @@ Run this even if earlier steps (Steps 5–9) reported issues, so no worktree is 
 
 2b. **FETCH MR DATA** → Task(fetch-mr-diffs) → includes `source_branch` and `changed_files`
 
-3. **CONFIGURE AGENTS** → migrate/read `.sissy/review-config.yml` → compute MR-based recommendations (`scripts/recommend_agents.py`) → zenity picker (advisory recommendations only, checkboxes from saved config) → write `.sissy/review-config.yml` (bash) → `{enabled_agents}`
+3. **CONFIGURE AGENTS** → migrate/read `.sissy/review-config.yml` → determine MR-based recommendations inline → zenity picker (advisory recommendations only, checkboxes from saved config) → write `.sissy/review-config.yml` (bash) → `{enabled_agents}`
 
 4. **PROVISION WORKTREE** → prune orphans → fetch → `git worktree add --detach origin/<source_branch>` → `{worktree_path}`
 
