@@ -1,26 +1,45 @@
 # Default configuration for Sissy Code Review Squad
-# All agents are enabled by default
+# Profiles: frontend (default) | backend | fullstack
+
+profile: frontend
 
 agents:
-  accessibility:
-    enabled: true
+  # Shared (all profiles)
   security:
     enabled: true
-  performance:
-    enabled: true
-  seo:
-    enabled: true
-  styling:
-    enabled: true
   code-quality:
-    enabled: true
-  react:
-    enabled: true
-  typescript:
     enabled: true
   git:
     enabled: true
   qa:
     enabled: true
   test-confidence:
+    enabled: true
+
+  # Frontend (frontend, fullstack)
+  accessibility:
+    enabled: true
+  cwv:
+    enabled: true
+  seo:
+    enabled: true
+  styling:
+    enabled: true
+  react:
+    enabled: true
+  typescript:
+    enabled: true
+
+  # Backend (backend, fullstack)
+  migrations:
+    enabled: true
+  queries:
+    enabled: true
+  locks-transactions:
+    enabled: true
+  background-jobs:
+    enabled: true
+  caching:
+    enabled: true
+  runtime-resources:
     enabled: true

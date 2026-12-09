@@ -250,16 +250,23 @@ Use this filename-to-tier metadata before the child reads its canonical file:
 | `agents/parse-mr-metadata.md` | Haiku |
 | `agents/fetch-mr-diffs.md` | Haiku |
 | `agents/security.md` | Opus |
+| `agents/migrations.md` | Opus |
+| `agents/queries.md` | Opus |
+| `agents/locks-transactions.md` | Opus |
 | `agents/accessibility.md` | Sonnet |
+| `agents/background-jobs.md` | Sonnet |
+| `agents/caching.md` | Sonnet |
 | `agents/classify-mr-discussions.md` | Sonnet |
 | `agents/code-quality.md` | Sonnet |
+| `agents/cwv.md` | Sonnet |
 | `agents/discovery.md` | Sonnet |
 | `agents/git.md` | Sonnet |
-| `agents/performance.md` | Sonnet |
 | `agents/qa.md` | Sonnet |
 | `agents/react.md` | Sonnet |
+| `agents/runtime-resources.md` | Sonnet |
 | `agents/seo.md` | Sonnet |
 | `agents/styling.md` | Sonnet |
+| `agents/test-confidence.md` | Sonnet |
 | `agents/thread-evaluator.md` | Sonnet |
 | `agents/typescript.md` | Sonnet |
 

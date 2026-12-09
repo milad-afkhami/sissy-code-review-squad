@@ -4,6 +4,12 @@
   "description": "Configuration schema for the Sissy Code Review Squad plugin",
   "type": "object",
   "properties": {
+    "profile": {
+      "type": "string",
+      "enum": ["frontend", "backend", "fullstack"],
+      "description": "Repository stack profile controlling which domain agents are active",
+      "default": "frontend"
+    },
     "agents": {
       "type": "object",
       "description": "Enable or disable individual review agents",
@@ -13,7 +19,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the Colorblind Sissy (Accessibility) agent",
+              "description": "Enable Colorblind Sissy (Accessibility)",
               "default": true
             }
           },
@@ -24,7 +30,18 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the SecuSissy (Security) agent",
+              "description": "Enable SecuSissy (Security)",
+              "default": true
+            }
+          },
+          "additionalProperties": false
+        },
+        "cwv": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Enable TurboSissy (Core Web Vitals)",
               "default": true
             }
           },
@@ -32,10 +49,11 @@
         },
         "performance": {
           "type": "object",
+          "deprecated": true,
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the TurboSissy (Performance) agent",
+              "description": "Deprecated alias for cwv (TurboSissy)",
               "default": true
             }
           },
@@ -46,7 +64,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the Canonical Sissy (SEO) agent",
+              "description": "Enable Canonical Sissy (SEO)",
               "default": true
             }
           },
@@ -57,7 +75,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the ChicSissy (Styling) agent",
+              "description": "Enable ChicSissy (Styling)",
               "default": true
             }
           },
@@ -68,7 +86,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the KISS Sissy (Code Quality) agent",
+              "description": "Enable KISS Sissy (Code Quality)",
               "default": true
             }
           },
@@ -79,7 +97,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the Hooked Sissy (React) agent",
+              "description": "Enable Hooked Sissy (React)",
               "default": true
             }
           },
@@ -90,7 +108,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the Unknown Sissy (TypeScript) agent",
+              "description": "Enable Unknown Sissy (TypeScript)",
               "default": true
             }
           },
@@ -101,7 +119,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the Detached-HEAD Sissy (Git) agent",
+              "description": "Enable Detached-HEAD Sissy (Git)",
               "default": true
             }
           },
@@ -112,7 +130,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the BugSlayer Sissy (QA) agent",
+              "description": "Enable BugSlayer Sissy (QA)",
               "default": true
             }
           },
@@ -123,7 +141,73 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the HardToPlease Sissy (Test Confidence) agent",
+              "description": "Enable HardToPlease Sissy (Test Confidence)",
+              "default": true
+            }
+          },
+          "additionalProperties": false
+        },
+        "migrations": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Enable Immigrant Sissy (Migrations)",
+              "default": true
+            }
+          },
+          "additionalProperties": false
+        },
+        "queries": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Enable Join Sissy (Queries)",
+              "default": true
+            }
+          },
+          "additionalProperties": false
+        },
+        "locks-transactions": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Enable ACID Sissy (Locks & Transactions)",
+              "default": true
+            }
+          },
+          "additionalProperties": false
+        },
+        "background-jobs": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Enable Worker Sissy (Background Jobs)",
+              "default": true
+            }
+          },
+          "additionalProperties": false
+        },
+        "caching": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Enable Stale Sissy (Caching)",
+              "default": true
+            }
+          },
+          "additionalProperties": false
+        },
+        "runtime-resources": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Enable Throttled Sissy (Runtime & Resources)",
               "default": true
             }
           },

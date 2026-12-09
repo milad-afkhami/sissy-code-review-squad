@@ -56,7 +56,7 @@ $ARGUMENTS
 ### Comments
 
 - [ ] Code explains itself (minimal comments needed)
-- [ ] JSDoc for public APIs and complex functions
+- [ ] Docstrings / JSDoc for public APIs and complex functions
 - [ ] No commented-out code
 - [ ] No obvious comments ("increment counter")
 - [ ] TODO comments have issue references

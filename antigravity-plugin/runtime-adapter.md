@@ -62,9 +62,9 @@ Translate `@agents/<name>.md` and Claude `Task` / `TaskOutput` calls to Antigrav
 - When `run_command` or `call_mcp_tool` truncates output and saves the full payload to a file, read the saved file completely (paging via `read_file` or a small `python3` snippet in `run_command`) — never reconstruct diffs or JSON from a truncated preview.
 - In `sissy-squad`, save the fetched MR diff payload to a run-specific file under `/tmp/sissy-agy-XXXXXX/` and pass its path alongside the changed-file list and `{worktree_path}` so every reviewer reads the full diff and worktree files directly without bloating the orchestrator prompt.
 
-## Interactive Picker (`zenity`)
+## Interactive Picker (`zenity` / macOS `osascript`)
 
-In `sissy-squad` Step 3c, run the `zenity` bash block via `run_command` with `WaitMsBeforeAsync: 10000` and `NotificationTimeoutSeconds: 600`. If the command backgrounds while waiting for the user to click OK/Cancel, stop calling tools and wait for the completion notification; do not kill or re-run it.
+In `sissy-squad` Step 3c, run the picker bash block (`zenity` on Linux/macOS, or `osascript` fallback on macOS) via `run_command` with `WaitMsBeforeAsync: 10000` and `NotificationTimeoutSeconds: 600`. If the command backgrounds while waiting for the user to click OK/Cancel, stop calling tools and wait for the completion notification; do not kill or re-run it. If the block prints `PICKER_UNAVAILABLE`, stop and report the install instructions instead of continuing.
 
 ## Jira Requirements (When Referenced)
 
