@@ -1,22 +1,30 @@
 # Agents Reference
 
-The Sissy Code Review Squad consists of 11 specialized agents, each focused on a specific domain. All agents run in parallel through the Puppet Master orchestrator.
+The Sissy Code Review Squad consists of 19 specialized agents organized across `frontend` (11), `backend` (13), and `fullstack` (19) profiles. All enabled agents run in parallel through the Puppet Master orchestrator.
 
 ## Agent Overview
 
-| Agent | Emoji | Focus Area | Blocking Criteria |
-|-------|-------|------------|-------------------|
-| Colorblind Sissy | :white_cane: | Accessibility | WCAG A/AA violations |
-| SecuSissy | :lock: | Security | OWASP Top 10, secrets exposure |
-| TurboSissy | :zap: | Performance | Memory leaks, CWV blockers |
-| Canonical Sissy | :globe_with_meridians: | SEO | Content hidden from crawlers |
-| ChicSissy | :art: | Styling | Design system violations |
-| KISS Sissy | :broom: | Code Quality | Critical code smells |
-| Hooked Sissy | :atom_symbol: | React | Hook violations, memory leaks |
-| Unknown Sissy | :memo: | TypeScript | `any` usage, type safety |
-| Detached-HEAD Sissy | :books: | Git | Secrets in commits |
-| BugSlayer Sissy | :white_check_mark: | QA | Missing requirements |
-| HardToPlease Sissy | :test_tube: | Test confidence | False confidence, missing scenarios |
+| Agent | Scope | Emoji | Focus Area | Blocking Criteria |
+|-------|-------|-------|------------|-------------------|
+| SecuSissy | Shared | :lock: | Security | OWASP Top 10, auth/IDOR bypass, secrets, PII leaks |
+| KISS Sissy | Shared | :broom: | Code Quality | Critical code smells |
+| Detached-HEAD Sissy | Shared | :books: | Git | Secrets in commits |
+| BugSlayer Sissy | Shared | :white_check_mark: | QA | Missing requirements |
+| HardToPlease Sissy | Shared | :test_tube: | Test Confidence | False confidence, missing scenarios |
+| Colorblind Sissy | Frontend | :white_cane: | Accessibility | WCAG A/AA violations |
+| TurboSissy | Frontend | :zap: | Core Web Vitals | LCP/CLS/INP regressions, heavy bundles |
+| Canonical Sissy | Frontend | :globe_with_meridians: | SEO | Content hidden from crawlers |
+| ChicSissy | Frontend | :art: | Styling | Design system violations |
+| Hooked Sissy | Frontend | :atom_symbol: | React | Hook violations, memory leaks |
+| Unknown Sissy | Frontend | :memo: | TypeScript | `any` usage, type safety |
+| Immigrant Sissy | Backend | :luggage: | Migrations & Data Integrity | Deploy-breaking schema changes, hot-table locks, unsafe cascades/floats |
+| Join Sissy | Backend | :dancers: | Queries | N+1 queries, unbounded scans, unsafe bulk writes |
+| ACID Sissy | Backend | :mushroom: | Locks & Transactions | I/O in `atomic()`, deadlocks, pooling-unsafe locks |
+| Worker Sissy | Backend | :construction_worker: | Background Jobs | Unrouted/default queues, non-idempotent tasks, unbounded retries |
+| Stale Sissy | Backend | :bread: | Caching | `KEYS *`, fail-open locks/quotas, cross-tenant keys, stampedes |
+| Throttled Sissy | Backend | :electric_plug: | Runtime & Resources | Worker/event-loop blocking, unbounded memory loads, leaks |
+| Lawyer Sissy | Backend | :scales: | API Contracts | Breaking payload changes, bad HTTP semantics, non-idempotent writes |
+| Watchdog Sissy | Backend | :dog2: | Resilience & Observability | Missing timeouts, swallowed exceptions, blind failure paths |
 
 ---
 
@@ -363,6 +371,19 @@ BugSlayer Sissy provides two outputs:
 
 **Nits (:nail_care:)**
 - Small assertion or test-organization improvements
+
+---
+
+## Backend Agents
+
+- **:luggage: Immigrant Sissy (Migrations & Data Integrity)** — `agents/migrations.md`, avatar [`assets/avatars/immigrant-sissy.jpg`](../assets/avatars/immigrant-sissy.jpg). Enforces expand-and-contract zero-downtime migrations, concurrent hot-table indexes, safe backfills, and model data-integrity invariants (`CASCADE` safety, `Decimal` money, timezone-aware timestamps, DB-level constraints).
+- **:dancers: Join Sissy (Queries)** — `agents/queries.md`, avatar [`assets/avatars/join-sissy.jpg`](../assets/avatars/join-sissy.jpg). Catches N+1 queries across full callers, enforces deterministic pagination and bounded keyset batching (without assuming `.iterator()` bounds memory when server-side cursors are off), bulk-write side effects, and secondary-store bounds.
+- **:mushroom: ACID Sissy (Locks & Transactions)** — `agents/locks-transactions.md`, avatar [`assets/avatars/acid-sissy.jpg`](../assets/avatars/acid-sissy.jpg). Blocks external I/O inside `atomic()` or row locks, enforces deterministic lock ordering, `on_commit`/outbox dispatch, local timeouts, and transaction-pooling-safe advisory locks/settings.
+- **:construction_worker: Worker Sissy (Background Jobs)** — `agents/background-jobs.md`, avatar [`assets/avatars/worker-sissy.jpg`](../assets/avatars/worker-sissy.jpg). Enforces explicit queue routing, pool fit, ID-based idempotent tasks safe under `acks_late`, bounded retries/batches, time limits, and beat/cron schedule hygiene.
+- **:bread: Stale Sissy (Caching)** — `agents/caching.md`, avatar [`assets/avatars/stale-sissy.jpg`](../assets/avatars/stale-sissy.jpg). Distinguishes cache miss from cache error (`IGNORE_EXCEPTIONS=True`), enforces fail-open bounded reads vs fail-closed locks/quotas/idempotency, versioned tenant-scoped keys, TTLs, `on_commit` invalidation, and bans `KEYS *`.
+- **:electric_plug: Throttled Sissy (Runtime & Resources)** — `agents/runtime-resources.md`, avatar [`assets/avatars/throttled-sissy.jpg`](../assets/avatars/throttled-sissy.jpg). Blocks CPU-heavy work and unpatched blocking calls on gevent/event-loop workers, unbounded memory loads, ReDoS regexes, missing payload caps, and unbounded global caches.
+- **:scales: Lawyer Sissy (API Contracts)** — `agents/api-contracts.md`, avatar [`assets/avatars/lawyer-sissy.jpg`](../assets/avatars/lawyer-sissy.jpg). Prevents silent breaking API changes, enforces HTTP semantics and error envelopes, boundary validation, explicit field allowlists, write-endpoint idempotency, and OpenAPI accuracy.
+- **:dog2: Watchdog Sissy (Resilience & Observability)** — `agents/resilience.md`, avatar [`assets/avatars/watchdog-sissy.jpg`](../assets/avatars/watchdog-sissy.jpg). Enforces explicit outbound timeouts, safe bounded retries, no swallowed exceptions, safe partial-failure recovery, and structured scrubbed logging/metrics without high-cardinality labels or hot-loop spam.
 
 ## How Agents Coordinate
 

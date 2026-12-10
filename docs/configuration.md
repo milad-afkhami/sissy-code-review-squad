@@ -13,30 +13,49 @@ and future picker saves write only `.sissy/review-config.yml`.
 
 ## Schema Reference
 
+### Profile Selection
+
+Set `profile` in `.sissy/review-config.yml` to control which domain agents are active:
+
+- `frontend` *(default if omitted in an existing config)* — 5 shared + 6 frontend agents (`accessibility`, `cwv`, `seo`, `styling`, `react`, `typescript`)
+- `backend` — 5 shared + 8 backend agents (`migrations`, `queries`, `locks-transactions`, `background-jobs`, `caching`, `runtime-resources`, `api-contracts`, `resilience`)
+- `fullstack` — all 19 agents
+
+If `.sissy/review-config.yml` does not exist yet, `sissy-squad` auto-detects `profile` from the repository's manifest files. Legacy `performance:` entries are automatically mapped to `cwv:`.
+
 ### Full Configuration Example
 
 ```yaml
 # .sissy/review-config.yml
+profile: backend  # frontend | backend | fullstack
 agents:
-  accessibility:
-    enabled: true
+  # Shared
   security:
     enabled: true
-  performance:
-    enabled: true
-  seo:
-    enabled: true
-  styling:
-    enabled: true
   code-quality:
-    enabled: true
-  react:
-    enabled: true
-  typescript:
     enabled: true
   git:
     enabled: true
   qa:
+    enabled: true
+  test-confidence:
+    enabled: true
+  # Backend (when profile is backend or fullstack)
+  migrations:
+    enabled: true
+  queries:
+    enabled: true
+  locks-transactions:
+    enabled: true
+  background-jobs:
+    enabled: true
+  caching:
+    enabled: true
+  runtime-resources:
+    enabled: true
+  api-contracts:
+    enabled: true
+  resilience:
     enabled: true
 ```
 
@@ -76,13 +95,13 @@ agents:
 **Enable when:** Always (security is critical for all projects)
 **Disable when:** Rarely - only for isolated test projects
 
-### performance
+### cwv *(formerly `performance`)*
 
-Reviews for memory leaks, bundle size issues, and render optimizations.
+Reviews Core Web Vitals (LCP, CLS, INP), bundle size, and render performance. Legacy `performance:` configs are automatically migrated to `cwv:`.
 
 ```yaml
 agents:
-  performance:
+  cwv:
     enabled: true
 ```
 
@@ -194,7 +213,7 @@ agents:
     enabled: true
   security:
     enabled: true
-  performance:
+  cwv:
     enabled: true
   seo:
     enabled: true
@@ -221,7 +240,7 @@ agents:
     enabled: true
   security:
     enabled: true
-  performance:
+  cwv:
     enabled: true
   seo:
     enabled: false    # Libraries don't need SEO
@@ -248,7 +267,7 @@ agents:
     enabled: true     # Still important for usability
   security:
     enabled: true     # Critical for admin tools
-  performance:
+  cwv:
     enabled: false    # Less critical for internal use
   seo:
     enabled: false    # Not needed for internal tools
@@ -275,7 +294,7 @@ agents:
     enabled: false
   security:
     enabled: true     # Always keep security
-  performance:
+  cwv:
     enabled: false
   seo:
     enabled: false
