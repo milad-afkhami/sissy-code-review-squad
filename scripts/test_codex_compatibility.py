@@ -33,7 +33,7 @@ PROTECTED_SHA256 = {
     "agents/typescript.md": "056f4dd3c82172693325504133fd0c900ee905e2759ef70ac6820a2ceea5a18e",
     "commands/clear-mr-comments.md": "b7b9904bcbe6a79bcc64d3602b24efafb38a41b0f7abfa94475003338f093838",
     "commands/follow-up-review.md": "4a1a97b3d81ea8a9044149b5cee16596324502f0517351b6aba27dce2506b533",
-    "rules/code-review-standards.md": "b85f07909fd505726a4bb1345aa8ed0677614c4161cfc9799acc2fd1325ab224",
+    "rules/code-review-standards.md": "b19b34667d53bbfbc0f70d09dd3463f903be2e886e7d525578e189561a726c64",
 }
 
 
@@ -372,6 +372,8 @@ class CodexCompatibilityTests(unittest.TestCase):
             "background-jobs": ("agents/background-jobs.md", "assets/avatars/worker-sissy.jpg", "Worker Sissy"),
             "caching": ("agents/caching.md", "assets/avatars/stale-sissy.jpg", "Stale Sissy"),
             "runtime-resources": ("agents/runtime-resources.md", "assets/avatars/throttled-sissy.jpg", "Throttled Sissy"),
+            "api-contracts": ("agents/api-contracts.md", "assets/avatars/lawyer-sissy.jpg", "Lawyer Sissy"),
+            "resilience": ("agents/resilience.md", "assets/avatars/watchdog-sissy.jpg", "Watchdog Sissy"),
         }
         schema = json.loads(read_text("config/review-config.schema.json"))
         self.assertEqual(

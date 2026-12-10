@@ -42,6 +42,12 @@ Ensure every schema change can be applied while the previous application version
 - [ ] Secondary/analytical store migrations (e.g., ClickHouse) follow numbered forward-only SQL conventions
 - [ ] New or changed models account for any repo-documented staging/data-import or routing decisions
 
+### Model & Data Integrity
+- [ ] Foreign-key delete behaviors are intentional — beware `on_delete=CASCADE` silently wiping large related tables or financial/audit records where `PROTECT`, `SET_NULL`, or explicit cleanup is required
+- [ ] Monetary and exact-precision values use `Decimal` / fixed-point or integer minor units — never binary `float`
+- [ ] Timestamps are consistently timezone-aware (never mixing naive and aware datetimes)
+- [ ] Critical uniqueness, non-negative, and state invariants are enforced at the database level (unique/check constraints), not solely in application code
+
 ## Severity Guide
 
 - **❗ Blocking**: Migration breaks running old code, drops/renames live columns prematurely, adds `NOT NULL` without default, locks a hot table with non-concurrent index/constraint, edits an applied migration, or runs an unbounded heavy backfill inside a migration

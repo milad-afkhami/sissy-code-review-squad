@@ -81,6 +81,14 @@ agents:
   runtime-resources:
     enabled: true
 
+  # Lawyer Sissy - Breaking API changes, HTTP semantics, validation, idempotency
+  api-contracts:
+    enabled: true
+
+  # Watchdog Sissy - Outbound timeouts, error handling, retries, observability
+  resilience:
+    enabled: true
+
 # ============================================================
 # PROJECT DOCUMENTATION DISCOVERY
 # ============================================================

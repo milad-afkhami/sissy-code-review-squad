@@ -212,6 +212,28 @@
             }
           },
           "additionalProperties": false
+        },
+        "api-contracts": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Enable Lawyer Sissy (API Contracts)",
+              "default": true
+            }
+          },
+          "additionalProperties": false
+        },
+        "resilience": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Enable Watchdog Sissy (Resilience & Observability)",
+              "default": true
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

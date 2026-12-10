@@ -254,6 +254,7 @@ Use this filename-to-tier metadata before the child reads its canonical file:
 | `agents/queries.md` | Opus |
 | `agents/locks-transactions.md` | Opus |
 | `agents/accessibility.md` | Sonnet |
+| `agents/api-contracts.md` | Sonnet |
 | `agents/background-jobs.md` | Sonnet |
 | `agents/caching.md` | Sonnet |
 | `agents/classify-mr-discussions.md` | Sonnet |
@@ -263,6 +264,7 @@ Use this filename-to-tier metadata before the child reads its canonical file:
 | `agents/git.md` | Sonnet |
 | `agents/qa.md` | Sonnet |
 | `agents/react.md` | Sonnet |
+| `agents/resilience.md` | Sonnet |
 | `agents/runtime-resources.md` | Sonnet |
 | `agents/seo.md` | Sonnet |
 | `agents/styling.md` | Sonnet |

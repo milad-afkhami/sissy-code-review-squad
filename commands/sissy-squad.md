@@ -29,15 +29,15 @@ Every agent lives under `@agents/` and belongs to one of three scopes:
 
 - **Shared (5):** `security`, `code-quality`, `git`, `qa`, `test-confidence`
 - **Frontend (6):** `accessibility`, `cwv`, `seo`, `styling`, `react`, `typescript`
-- **Backend (6):** `migrations`, `queries`, `locks-transactions`, `background-jobs`, `caching`, `runtime-resources`
+- **Backend (8):** `migrations`, `queries`, `locks-transactions`, `background-jobs`, `caching`, `runtime-resources`, `api-contracts`, `resilience`
 
 A repository's `profile` controls which agents appear in the picker, spawn table, and summary table:
 
 | Profile | Active Agent Set |
 |---------|------------------|
 | `frontend` *(default for existing configs without `profile`)* | Shared (5) + Frontend (6) = 11 agents |
-| `backend` | Shared (5) + Backend (6) = 11 agents |
-| `fullstack` | Shared (5) + Frontend (6) + Backend (6) = 17 agents |
+| `backend` | Shared (5) + Backend (8) = 13 agents |
+| `fullstack` | Shared (5) + Frontend (6) + Backend (8) = 19 agents |
 
 ## Instructions
 
@@ -144,6 +144,8 @@ Using the MR metadata and `changed_files` diffs already fetched in Step 2b, deci
 - `background-jobs`: Celery/BullMQ/queue tasks, routing/queues, retries, beat/cron schedules, or batch workers
 - `caching`: Redis/cache reads, writes, invalidation, TTLs, cache keys, distributed locks/quotas, or fallback behavior
 - `runtime-resources`: CPU-heavy work (media, regexes, large Python/JS sorts/aggregations, hashing), blocking calls on gevent/event-loop workers, unbounded loads, or memory-growing caches
+- `api-contracts`: HTTP endpoints, serializers/DTOs, request/response schemas, status codes, route/method changes, write-endpoint idempotency, or OpenAPI schema updates
+- `resilience`: outbound HTTP/RPC/provider calls, timeouts, retries/fallbacks, exception handling, partial-failure recovery, or logging/metrics/tracing on failure paths
 
 From your selection, build:
 - `{{REC_<KEY>}}`: `"⭐ Yes"` for each recommended agent in the active profile, `"—"` for all others
@@ -220,6 +222,8 @@ Use these exact `zenity` row definitions when building `{ZENITY_ROWS_FOR_ACTIVE_
   - `{{BACKGROUND_JOBS}} "background-jobs" "{{REC_BACKGROUND_JOBS}}" "👷  Worker Sissy — Queues, routing, idempotency, retries, schedules"`
   - `{{CACHING}} "caching" "{{REC_CACHING}}" "🍞  Stale Sissy — Miss vs error, fail-open/closed, TTLs, invalidation"`
   - `{{RUNTIME_RESOURCES}} "runtime-resources" "{{REC_RUNTIME_RESOURCES}}" "🔌  Throttled Sissy — CPU/RAM, worker blocking, unbounded loads"`
+  - `{{API_CONTRACTS}} "api-contracts" "{{REC_API_CONTRACTS}}" "⚖️  Lawyer Sissy — Breaking changes, HTTP semantics, validation, idempotency"`
+  - `{{RESILIENCE}} "resilience" "{{REC_RESILIENCE}}" "🐕  Watchdog Sissy — Timeouts, error handling, retries, observability"`
 - **Shared rows (all profiles):**
   - `{{SECURITY}} "security" "{{REC_SECURITY}}" "🔒  SecuSissy — Authz, secrets, XSS/injection, PII, uploads"`
   - `{{CODE_QUALITY}} "code-quality" "{{REC_CODE_QUALITY}}" "🧹  KISS Sissy — Readability, DRY, naming"`
@@ -372,6 +376,8 @@ The `@agents/<agent-file>.md` placeholder above is replaced per agent row — us
 | `background-jobs` | `backend` | 👷 Worker Sissy (Background Jobs) | `@agents/background-jobs.md` | Queues, routing, idempotency, retries, schedules |
 | `caching` | `backend` | 🍞 Stale Sissy (Caching) | `@agents/caching.md` | Miss vs error, fail-open/closed, TTLs, invalidation |
 | `runtime-resources` | `backend` | 🔌 Throttled Sissy (Runtime & Resources) | `@agents/runtime-resources.md` | CPU/RAM, worker blocking, unbounded loads |
+| `api-contracts` | `backend` | ⚖️ Lawyer Sissy (API Contracts) | `@agents/api-contracts.md` | Breaking changes, HTTP semantics, validation, idempotency |
+| `resilience` | `backend` | 🐕 Watchdog Sissy (Resilience & Observability) | `@agents/resilience.md` | Timeouts, error handling, retries, observability |
 
 **Task Tool Parameters for ALL review agents:**
 - `subagent_type: "general-purpose"`

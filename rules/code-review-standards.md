@@ -43,6 +43,8 @@ Why this matters.
 - `> SubAgent: 👷 Worker Sissy (Background Jobs)`
 - `> SubAgent: 🍞 Stale Sissy (Caching)`
 - `> SubAgent: 🔌 Throttled Sissy (Runtime & Resources)`
+- `> SubAgent: ⚖️ Lawyer Sissy (API Contracts)`
+- `> SubAgent: 🐕 Watchdog Sissy (Resilience & Observability)`
 - `> SubAgent: 👮 Police Sissy (Follow-Up Review)`
 
 ### Example
@@ -102,6 +104,8 @@ After completing a review, each agent MUST post a summary note to the MR with th
 | 👷 Worker Sissy (Background Jobs)         | `https://milad-afkhami.com/images/blog/sissy/worker-sissy.jpg`             |
 | 🍞 Stale Sissy (Caching)                  | `https://milad-afkhami.com/images/blog/sissy/stale-sissy.jpg`              |
 | 🔌 Throttled Sissy (Runtime & Resources)  | `https://milad-afkhami.com/images/blog/sissy/throttled-sissy.jpg`          |
+| ⚖️ Lawyer Sissy (API Contracts)           | `https://milad-afkhami.com/images/blog/sissy/lawyer-sissy.jpg`             |
+| 🐕 Watchdog Sissy (Resilience & Observability) | `https://milad-afkhami.com/images/blog/sissy/watchdog-sissy.jpg`      |
 | 👮 Police Sissy (Follow-Up Review)        | `https://milad-afkhami.com/images/blog/sissy/police-sissy.jpg`             |
 | 🎭 Puppet Master (Orchestrator)           | `https://milad-afkhami.com/images/blog/sissy/puppet-master-sissy.jpg`      |
 

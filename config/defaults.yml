@@ -43,3 +43,7 @@ agents:
     enabled: true
   runtime-resources:
     enabled: true
+  api-contracts:
+    enabled: true
+  resilience:
+    enabled: true
