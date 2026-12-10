@@ -97,7 +97,7 @@ After completing a review, each agent MUST post a summary note to the MR with th
 | 📝 Unknown Sissy (TypeScript)             | `https://milad-afkhami.com/images/blog/sissy/unknown-sissy.jpg`            |
 | 📚 Detached-HEAD Sissy (Git)              | `https://milad-afkhami.com/images/blog/sissy/detached-head-sissy.jpg`      |
 | ✅ BugSlayer Sissy (QA)                   | `https://milad-afkhami.com/images/blog/sissy/bugslayer-sissy.jpg`          |
-| 🧪 HardToPlease Sissy (Test Confidence)   | `https://milad-afkhami.com/images/blog/sissy/hard-to-please-sissy.png`     |
+| 🧪 HardToPlease Sissy (Test Confidence)   | `https://milad-afkhami.com/images/blog/sissy/hard-to-please-sissy.jpg`     |
 | 🧳 Immigrant Sissy (Migrations)           | `https://milad-afkhami.com/images/blog/sissy/immigrant-sissy.jpg`          |
 | 👯 Join Sissy (Queries)                   | `https://milad-afkhami.com/images/blog/sissy/join-sissy.jpg`               |
 | 🍄 ACID Sissy (Locks & Transactions)      | `https://milad-afkhami.com/images/blog/sissy/acid-sissy.jpg`               |

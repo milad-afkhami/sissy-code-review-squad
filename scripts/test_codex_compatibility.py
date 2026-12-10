@@ -33,7 +33,7 @@ PROTECTED_SHA256 = {
     "agents/typescript.md": "056f4dd3c82172693325504133fd0c900ee905e2759ef70ac6820a2ceea5a18e",
     "commands/clear-mr-comments.md": "b7b9904bcbe6a79bcc64d3602b24efafb38a41b0f7abfa94475003338f093838",
     "commands/follow-up-review.md": "4a1a97b3d81ea8a9044149b5cee16596324502f0517351b6aba27dce2506b533",
-    "rules/code-review-standards.md": "b19b34667d53bbfbc0f70d09dd3463f903be2e886e7d525578e189561a726c64",
+    "rules/code-review-standards.md": "6a7ed36cf07b3336aec8e29f0fb293a2635c88dc697135758e6b86430fa656da",
 }
 
 
