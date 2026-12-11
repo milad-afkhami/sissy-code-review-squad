@@ -1,43 +1,20 @@
 # Sissy Code Review Squad Configuration
 # Copy this file to your project's .sissy/review-config.yml
 #
+# Set profile to: frontend (default), backend, or fullstack.
 # Enable or disable agents based on your project's needs.
-# All agents are enabled by default.
+
+profile: frontend
 
 agents:
-  # Colorblind Sissy - WCAG compliance, ARIA, semantic HTML
-  accessibility:
-    enabled: true
+  # --- Shared agents (all profiles) ---
 
-  # SecuSissy - XSS, secrets, auth vulnerabilities
+  # SecuSissy - Authz, secrets, XSS/injection, PII, uploads
   security:
-    enabled: true
-
-  # TurboSissy - Re-renders, bundle size, Core Web Vitals
-  performance:
-    enabled: true
-
-  # Canonical Sissy - Crawlability, meta tags, SSR
-  # Disable for non-web projects or internal tools
-  seo:
-    enabled: true
-
-  # ChicSissy - Tailwind, design system, responsive design
-  styling:
     enabled: true
 
   # KISS Sissy - Readability, DRY, naming conventions
   code-quality:
-    enabled: true
-
-  # Hooked Sissy - React patterns, hooks, components
-  # Disable for non-React projects
-  react:
-    enabled: true
-
-  # Unknown Sissy - Type safety, TypeScript best practices
-  # Disable for JavaScript-only projects
-  typescript:
     enabled: true
 
   # Detached-HEAD Sissy - Commit messages, PR structure
@@ -48,31 +25,74 @@ agents:
   qa:
     enabled: true
 
-  # HardToPlease Sissy - test confidence, meaningful scenarios, and evidence
+  # HardToPlease Sissy - Test confidence, meaningful scenarios, and evidence
   test-confidence:
     enabled: true
 
+  # --- Frontend agents (frontend, fullstack) ---
+
+  # Colorblind Sissy - WCAG compliance, ARIA, semantic HTML
+  accessibility:
+    enabled: true
+
+  # TurboSissy - Core Web Vitals (LCP, CLS, INP), bundle size
+  cwv:
+    enabled: true
+
+  # Canonical Sissy - Crawlability, meta tags, SSR
+  seo:
+    enabled: true
+
+  # ChicSissy - Tailwind, design system, responsive design, RTL
+  styling:
+    enabled: true
+
+  # Hooked Sissy - React patterns, hooks, components
+  react:
+    enabled: true
+
+  # Unknown Sissy - Type safety, TypeScript best practices
+  typescript:
+    enabled: true
+
+  # --- Backend agents (backend, fullstack) ---
+
+  # Immigrant Sissy - Zero-downtime migrations, indexes, constraints, backfills
+  migrations:
+    enabled: true
+
+  # Join Sissy - N+1, pagination/keyset, bulk writes, secondary-store bounds
+  queries:
+    enabled: true
+
+  # ACID Sissy - Short transactions, lock safety, on_commit/outbox, pooling
+  locks-transactions:
+    enabled: true
+
+  # Worker Sissy - Queues, routing, idempotency, retries, schedules
+  background-jobs:
+    enabled: true
+
+  # Stale Sissy - Miss vs error, fail-open/closed, TTLs, invalidation
+  caching:
+    enabled: true
+
+  # Throttled Sissy - CPU/RAM, worker/event-loop blocking, unbounded loads
+  runtime-resources:
+    enabled: true
+
+  # Lawyer Sissy - Breaking API changes, HTTP semantics, validation, idempotency
+  api-contracts:
+    enabled: true
+
+  # Watchdog Sissy - Outbound timeouts, error handling, retries, observability
+  resilience:
+    enabled: true
+
 # ============================================================
-# RECOMMENDED PROJECT FILES (Optional but highly recommended)
+# PROJECT DOCUMENTATION DISCOVERY
 # ============================================================
 #
-# For best results, create these files in your project's .claude/rules/:
-#
-# .claude/rules/tech-stack.md
-#   Document your project's technology stack (React version, Next.js,
-#   TypeScript, CSS framework, UI library, etc.)
-#
-# .claude/rules/component-boilerplate.md
-#   Document your component patterns and conventions
-#
-# .claude/rules/services-guideline.md
-#   Document your service layer patterns and data flow
-#
-# .claude/rules/data-flow.md
-#   Document your data architecture and state management
-#
-# .claude/rules/server-state-management.md
-#   Document your server state patterns (React Query, etc.)
-#
-# These files help the Discovery agent provide project-specific
-# context to review agents, resulting in more relevant feedback.
+# Discovery automatically indexes all documentation in your repo
+# (AGENTS.md, CLAUDE.md, .agents/skills/, .claude/rules/, docs/, etc.)
+# and generously reads everything relevant to each MR's changed files.

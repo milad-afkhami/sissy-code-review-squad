@@ -28,7 +28,7 @@ Why this matters.
 
 - `> SubAgent: 🦯 Colorblind Sissy (Accessibility)`
 - `> SubAgent: 🔒 SecuSissy (Security)`
-- `> SubAgent: ⚡ TurboSissy (Performance)`
+- `> SubAgent: ⚡ TurboSissy (CWV)`
 - `> SubAgent: 🌐 Canonical Sissy (SEO)`
 - `> SubAgent: 🎨 ChicSissy (Styling)`
 - `> SubAgent: 🧹 KISS Sissy (Code Quality)`
@@ -36,6 +36,15 @@ Why this matters.
 - `> SubAgent: 📝 Unknown Sissy (TypeScript)`
 - `> SubAgent: 📚 Detached-HEAD Sissy (Git)`
 - `> SubAgent: ✅ BugSlayer Sissy (QA)`
+- `> SubAgent: 🧪 HardToPlease Sissy (Test Confidence)`
+- `> SubAgent: 🧳 Immigrant Sissy (Migrations)`
+- `> SubAgent: 👯 Join Sissy (Queries)`
+- `> SubAgent: 🍄 ACID Sissy (Locks & Transactions)`
+- `> SubAgent: 👷 Worker Sissy (Background Jobs)`
+- `> SubAgent: 🍞 Stale Sissy (Caching)`
+- `> SubAgent: 🔌 Throttled Sissy (Runtime & Resources)`
+- `> SubAgent: ⚖️ Lawyer Sissy (API Contracts)`
+- `> SubAgent: 🐕 Watchdog Sissy (Resilience & Observability)`
 - `> SubAgent: 👮 Police Sissy (Follow-Up Review)`
 
 ### Example
@@ -76,20 +85,29 @@ After completing a review, each agent MUST post a summary note to the MR with th
 
 ### Agent Cover Images
 
-| Agent                               | Cover Image URL                                                       |
-| ----------------------------------- | --------------------------------------------------------------------- |
-| 🦯 Colorblind Sissy (Accessibility) | `https://milad-afkhami.com/images/blog/sissy/colorblind-sissy.jpg`    |
-| 🔒 SecuSissy (Security)             | `https://milad-afkhami.com/images/blog/sissy/secu-sissy.jpg`          |
-| ⚡ TurboSissy (Performance)         | `https://milad-afkhami.com/images/blog/sissy/turbo-sissy.jpg`         |
-| 🌐 Canonical Sissy (SEO)            | `https://milad-afkhami.com/images/blog/sissy/canonical-sissy.jpg`     |
-| 🎨 ChicSissy (Styling)              | `https://milad-afkhami.com/images/blog/sissy/chic-sissy.jpg`          |
-| 🧹 KISS Sissy (Code Quality)        | `https://milad-afkhami.com/images/blog/sissy/kiss-sissy.jpg`          |
-| ⚛️ Hooked Sissy (React)             | `https://milad-afkhami.com/images/blog/sissy/hooked-sissy.jpg`        |
-| 📝 Unknown Sissy (TypeScript)       | `https://milad-afkhami.com/images/blog/sissy/unknown-sissy.jpg`       |
-| 📚 Detached-HEAD Sissy (Git)        | `https://milad-afkhami.com/images/blog/sissy/detached-head-sissy.jpg` |
-| ✅ BugSlayer Sissy (QA)             | `https://milad-afkhami.com/images/blog/sissy/bugslayer-sissy.jpg`     |
-| 👮 Police Sissy (Follow-Up Review)  | `https://milad-afkhami.com/images/blog/sissy/police-sissy.jpg`        |
-| 🎭 Puppet Master (Orchestrator)     | `https://milad-afkhami.com/images/blog/sissy/puppet-master-sissy.jpg` |
+| Agent                                     | Cover Image URL                                                            |
+| ----------------------------------------- | -------------------------------------------------------------------------- |
+| 🦯 Colorblind Sissy (Accessibility)       | `https://milad-afkhami.com/images/blog/sissy/colorblind-sissy.jpg`         |
+| 🔒 SecuSissy (Security)                   | `https://milad-afkhami.com/images/blog/sissy/secu-sissy.jpg`               |
+| ⚡ TurboSissy (CWV)                       | `https://milad-afkhami.com/images/blog/sissy/turbo-sissy.jpg`              |
+| 🌐 Canonical Sissy (SEO)                  | `https://milad-afkhami.com/images/blog/sissy/canonical-sissy.jpg`          |
+| 🎨 ChicSissy (Styling)                    | `https://milad-afkhami.com/images/blog/sissy/chic-sissy.jpg`               |
+| 🧹 KISS Sissy (Code Quality)              | `https://milad-afkhami.com/images/blog/sissy/kiss-sissy.jpg`               |
+| ⚛️ Hooked Sissy (React)                   | `https://milad-afkhami.com/images/blog/sissy/hooked-sissy.jpg`             |
+| 📝 Unknown Sissy (TypeScript)             | `https://milad-afkhami.com/images/blog/sissy/unknown-sissy.jpg`            |
+| 📚 Detached-HEAD Sissy (Git)              | `https://milad-afkhami.com/images/blog/sissy/detached-head-sissy.jpg`      |
+| ✅ BugSlayer Sissy (QA)                   | `https://milad-afkhami.com/images/blog/sissy/bugslayer-sissy.jpg`          |
+| 🧪 HardToPlease Sissy (Test Confidence)   | `https://milad-afkhami.com/images/blog/sissy/hard-to-please-sissy.jpg`     |
+| 🧳 Immigrant Sissy (Migrations)           | `https://milad-afkhami.com/images/blog/sissy/immigrant-sissy.jpg`          |
+| 👯 Join Sissy (Queries)                   | `https://milad-afkhami.com/images/blog/sissy/join-sissy.jpg`               |
+| 🍄 ACID Sissy (Locks & Transactions)      | `https://milad-afkhami.com/images/blog/sissy/acid-sissy.jpg`               |
+| 👷 Worker Sissy (Background Jobs)         | `https://milad-afkhami.com/images/blog/sissy/worker-sissy.jpg`             |
+| 🍞 Stale Sissy (Caching)                  | `https://milad-afkhami.com/images/blog/sissy/stale-sissy.jpg`              |
+| 🔌 Throttled Sissy (Runtime & Resources)  | `https://milad-afkhami.com/images/blog/sissy/throttled-sissy.jpg`          |
+| ⚖️ Lawyer Sissy (API Contracts)           | `https://milad-afkhami.com/images/blog/sissy/lawyer-sissy.jpg`             |
+| 🐕 Watchdog Sissy (Resilience & Observability) | `https://milad-afkhami.com/images/blog/sissy/watchdog-sissy.jpg`      |
+| 👮 Police Sissy (Follow-Up Review)        | `https://milad-afkhami.com/images/blog/sissy/police-sissy.jpg`             |
+| 🎭 Puppet Master (Orchestrator)           | `https://milad-afkhami.com/images/blog/sissy/puppet-master-sissy.jpg`      |
 
 ## Output
 

@@ -57,6 +57,18 @@ $ARGUMENTS
 - [ ] Error messages don't leak internal details
 - [ ] Proper HTTP methods used (GET for reads, POST for mutations)
 
+### Backend & Server-Side Security (when reviewing backend code)
+
+- [ ] Authentication (identity) and authorization (object-level scope / IDOR) checked separately
+- [ ] List and detail queries explicitly scoped to the acting user/tenant; creation permission enforced before writes
+- [ ] Admin / back-office views use the project's admin auth wrapper, object permissions, CSRF protection on mutations, and required staff 2FA/session markers
+- [ ] Internal/proxy headers are not trusted as authentication unless explicitly verified at a trusted boundary documented in the repo
+- [ ] API keys and webhook secrets have sufficient entropy (32+ chars) and are compared in constant time
+- [ ] External callbacks and webhooks are treated as untrusted input; server-side verification is the source of truth
+- [ ] Public and abuse-prone endpoints are throttled / rate-limited
+- [ ] File uploads validate real content/type and reject executable web formats (`svg`, `html`, `js`)
+- [ ] No tokens, OTPs, phone numbers, secrets, raw provider bodies, or credential URLs reach logs, Sentry/error trackers, traces/spans, or profilers (especially when default PII capture is enabled)
+
 ### Client-Side Security
 
 - [ ] No sensitive business logic in client code

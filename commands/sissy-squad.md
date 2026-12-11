@@ -13,15 +13,31 @@ isolated git worktree that never touches your working tree.
 This is a single self-contained command — there is no separate setup step:
 
 1. Parses the MR URL and fetches the MR metadata + diffs
-2. Asks which agents to run (zenity picker with MR-based recommendations, without prefilling your saved checkboxes) and saves your choice
+2. Resolves the repository profile (`frontend`, `backend`, or `fullstack`) and asks which agents to run (interactive picker with MR-based recommendations, without prefilling your saved checkboxes), saving your choice to `.sissy/review-config.yml`
 3. Provisions an isolated worktree checked out to the MR's **source branch**
-4. Runs Architecture Discovery + the enabled review agents in parallel against that worktree
+4. Runs stack-aware Architecture Discovery + the enabled review agents in parallel against that worktree
 5. Posts a summary and removes the worktree
 
 Your default checkout — including uncommitted, unstaged changes — is never
 modified. The worktree is a detached mirror of `origin/<source_branch>`, created
 fresh per run and removed when the review finishes. Because it is built from the
 MR's own branch, it can never review the wrong code.
+
+## Agent Catalog & Profiles
+
+Every agent lives under `@agents/` and belongs to one of three scopes:
+
+- **Shared (5):** `security`, `code-quality`, `git`, `qa`, `test-confidence`
+- **Frontend (6):** `accessibility`, `cwv`, `seo`, `styling`, `react`, `typescript`
+- **Backend (8):** `migrations`, `queries`, `locks-transactions`, `background-jobs`, `caching`, `runtime-resources`, `api-contracts`, `resilience`
+
+A repository's `profile` controls which agents appear in the picker, spawn table, and summary table:
+
+| Profile | Active Agent Set |
+|---------|------------------|
+| `frontend` *(default for existing configs without `profile`)* | Shared (5) + Frontend (6) = 11 agents |
+| `backend` | Shared (5) + Backend (8) = 13 agents |
+| `fullstack` | Shared (5) + Frontend (6) + Backend (8) = 19 agents |
 
 ## Instructions
 
@@ -63,7 +79,7 @@ Wait for the agent to complete. Parse its JSON output to get:
 
 ### Step 3: Configure Agents (Interactive)
 
-Pick which of the 11 agents run and save the choice to `.sissy/review-config.yml`
+Pick which agents from the active profile run and save the choice to `.sissy/review-config.yml`
 in your **main repo** (not the worktree — this is your project preference, not
 branch code). Do this now, up front, so the rest of the review runs unattended.
 
@@ -81,68 +97,104 @@ if [ ! -f "$REVIEW_CONFIG" ] && [ -f "$LEGACY_REVIEW_CONFIG" ]; then
 fi
 ```
 
-Read `.sissy/review-config.yml` from the current directory. Build a map of
-`agentKey → enabled` for all 11 keys
-(`accessibility`, `security`, `performance`, `seo`, `styling`, `code-quality`,
-`react`, `typescript`, `git`, `qa`, `test-confidence`). Any absent key — or a missing file — defaults
-to `true`.
+Read `.sissy/review-config.yml` from the current directory (if it exists) and resolve `{profile}`:
 
-**3b. Check zenity and determine MR-based recommendations.** Run `zenity --version`. If it fails — or `$DISPLAY` and `$WAYLAND_DISPLAY` are both empty (a headless session) — print `⚠️ Agent picker unavailable — using existing agent config.` and skip to Step 4 using the map from 3a. Otherwise a display exists, so show the picker; do not skip it because the session "seems" background.
+- If `.sissy/review-config.yml` **exists**:
+  - Use its `profile` value (`frontend`, `backend`, or `fullstack`). If `profile` is omitted, default to `frontend` (preserves backward compatibility for existing frontend repos).
+  - Build a map of `agentKey → enabled` for every agent in `{profile}`'s active agent set.
+  - **Legacy alias:** if `cwv` is absent in the file but `performance` is present, reuse `performance.enabled` as `cwv.enabled`.
+  - Any other absent key in the active set defaults to `true`.
+- If `.sissy/review-config.yml` **does not exist**:
+  - Auto-detect `{profile}` from the current repo root:
+    - Has backend markers (`manage.py`, `pyproject.toml`, `requirements*.txt`, `go.mod`, `Cargo.toml`, or server-only `package.json` without React/Next/Vue/Angular/Svelte) and no frontend UI app → `backend`
+    - Has both frontend UI and backend markers → `fullstack`
+    - Otherwise → `frontend`
+  - Default every agent in `{profile}`'s active set to `true`.
 
-Using the MR metadata and `changed_files` diffs already fetched in Step 2b, decide **inline** (no extra subagent or script needed) which of the 11 agents are genuinely worth running on this MR. Be selective — recommend an agent only when the actual changes meaningfully touch its domain, not merely because a file extension matches (for example, a one-line copy tweak in a `.tsx` file does not need `performance`, `react`, or `security`):
+**3b. Check interactive picker availability and determine MR-based recommendations.**
 
-- `accessibility`: UI markup/interactive elements changed (semantic HTML, forms, dialogs, focus, ARIA, images)
-- `security`: auth/session/token/permission flows, API/backend handlers, untrusted input/HTML injection sinks, secrets/env/CI/infra or dependency changes
-- `performance`: rendering/effect/hook/state/data-fetching logic, bundle/build config, heavy loops/queries, or media assets
-- `seo`: public pages/routes, SSR/metadata/head tags, sitemap/robots, structured data, or crawlability changes
-- `styling`: stylesheets, Tailwind/theme/design-system tokens, layout/responsive/RTL styling changes
+Check for a usable GUI picker before proceeding:
+- On **Linux**: `zenity --version` must succeed and either `$DISPLAY` or `$WAYLAND_DISPLAY` must be non-empty.
+- On **macOS (`Darwin`)**: prefer `zenity --version` if installed; otherwise `osascript` is available natively.
+- If **no** interactive GUI picker is available (for example, `zenity` is missing on Linux or running in a headless session without a display), **STOP immediately** and print:
+  `❌ Interactive agent picker unavailable. Install zenity (Linux: apt/dnf/pacman install zenity; macOS: brew install zenity) or run in a desktop session, then re-run /sissy-squad.`
+  Do **not** silently skip the picker or continue with stale config.
+
+Using the MR metadata and `changed_files` diffs already fetched in Step 2b, decide **inline** (no extra subagent or script needed) which agents in `{profile}`'s active set are genuinely worth running on this MR. Be selective — recommend an agent only when the actual changes meaningfully touch its domain, not merely because a file extension matches:
+
+**Shared agents:**
+- `security`: auth/session/token/permission/object-scope flows, admin/back-office views, webhooks/callbacks, uploads, untrusted input/HTML injection sinks, PII/logging/Sentry, secrets/env/CI/infra or dependency changes
 - `code-quality`: non-trivial logic, refactors, or newly added code where readability/structure matters
-- `react`: React components, hooks, context, state management, or Next.js client/server boundaries
-- `typescript`: TypeScript types, interfaces, generics, assertions, or `tsconfig` changes
 - `git`: large/multi-concern MR structure, missing MR description on a non-trivial change, CI/repo/lockfile changes, or leftover debug statements
 - `qa`: production behavior changes, bug fixes, edge cases, or ticketed feature requirements
 - `test-confidence`: test files changed, or non-trivial production logic changed that warrants test-confidence review
 
+**Frontend agents (`frontend` / `fullstack`):**
+- `accessibility`: UI markup/interactive elements changed (semantic HTML, forms, dialogs, focus, ARIA, images)
+- `cwv`: rendering/effect/hook/state/data-fetching logic, bundle/build config, images/fonts/layout shifts, or interaction latency
+- `seo`: public pages/routes, SSR/metadata/head tags, sitemap/robots, structured data, or crawlability changes
+- `styling`: stylesheets, Tailwind/theme/design-system tokens, layout/responsive/RTL styling changes
+- `react`: React components, hooks, context, state management, or Next.js client/server boundaries
+- `typescript`: TypeScript types, interfaces, generics, assertions, or `tsconfig` changes
+
+**Backend agents (`backend` / `fullstack`):**
+- `migrations`: schema/model/migration files, indexes, constraints, backfills, or ClickHouse/SQL schema changes
+- `queries`: ORM/SQL/Mongo/Elasticsearch/ClickHouse queries, serializers/admin list views, pagination, bulk writes, or data exports
+- `locks-transactions`: `atomic()` / DB transactions, `select_for_update()` / row or advisory locks, `on_commit` / outbox, or external I/O near writes
+- `background-jobs`: Celery/BullMQ/queue tasks, routing/queues, retries, beat/cron schedules, or batch workers
+- `caching`: Redis/cache reads, writes, invalidation, TTLs, cache keys, distributed locks/quotas, or fallback behavior
+- `runtime-resources`: CPU-heavy work (media, regexes, large Python/JS sorts/aggregations, hashing), blocking calls on gevent/event-loop workers, unbounded loads, or memory-growing caches
+- `api-contracts`: HTTP endpoints, serializers/DTOs, request/response schemas, status codes, route/method changes, write-endpoint idempotency, or OpenAPI schema updates
+- `resilience`: outbound HTTP/RPC/provider calls, timeouts, retries/fallbacks, exception handling, partial-failure recovery, or logging/metrics/tracing on failure paths
+
 From your selection, build:
-- `{{REC_<KEY>}}`: `"⭐ Yes"` for each recommended agent, `"—"` for all others
-- `{recommended_summary}`: comma-separated list of the recommended canonical agent keys (e.g. `react, typescript, styling`), or `"None strongly indicated"` if none apply (keep strictly to canonical keys/plain text — no quotes, `$`, backticks, or `<`/`>`/`&` characters)
+- `{{REC_<KEY>}}`: `"⭐ Yes"` for each recommended agent in the active profile, `"—"` for all others
+- `{recommended_summary}`: comma-separated list of the recommended canonical agent keys (e.g. `migrations, queries, locks-transactions`), or `"None strongly indicated"` if none apply (keep strictly to canonical keys/plain text — no quotes, `$`, backticks, or `<`/`>`/`&` characters)
 
 **3c. Show the picker and write the config in ONE bash block** (selection and file write share a shell). The dialog blocks until the user clicks — run it foreground with a long timeout (Bash `timeout: 600000`); do not background it, wrap it in `timeout`, or kill it.
 
+- Include **only** the rows belonging to `{profile}`'s active agent set (from the Agent Catalog table in Step 7 below).
 - Substitute each `{{KEY}}` strictly with `TRUE`/`FALSE` from `.sissy/review-config.yml` (Step 3a) — **never prefill or override checkboxes with the recommendations**.
-- Substitute each `{{REC_KEY}}` and `{recommended_summary}` from Step 3b, and `{project_path}`/`{mr_iid}` with the values from Step 2:
+- Substitute `{profile}`, `{recommended_summary}`, `{project_path}`, `{mr_iid}`, `{ACTIVE_KEYS}` (space-separated canonical keys for `{profile}`), and the active `ZENITY_ROWS` / `OSASCRIPT_ITEMS` + `OSASCRIPT_DEFAULTS` (the keys whose saved config is `TRUE`).
 
 ```bash
-SELECTED_AGENTS=$(zenity --list --checklist \
-  --title="Sissy Code Review Squad" \
-  --text="Reviewing {project_path} — MR !{mr_iid}
+PROFILE="{profile}"
+ACTIVE_KEYS="{active_keys_space_separated}"
+PICKER_STATUS=0
+
+if command -v zenity >/dev/null 2>&1 && { [ "$(uname -s)" = "Darwin" ] || [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
+  SELECTED_AGENTS=$(zenity --list --checklist \
+    --title="Sissy Code Review Squad ($PROFILE)" \
+    --text="Reviewing {project_path} — MR !{mr_iid} (profile: $PROFILE)
 Recommended for this MR: {recommended_summary}
 Select agents to enable (checkboxes reflect your saved config):" \
-  --column="✓" --column="Agent" --column="Rec" --column="Focus" \
-  --print-column=2 \
-  --width=640 --height=460 \
-  {{ACCESSIBILITY}}   "accessibility"   "{{REC_ACCESSIBILITY}}"   "🦯  Colorblind Sissy — WCAG, ARIA, semantic HTML" \
-  {{SECURITY}}        "security"        "{{REC_SECURITY}}"        "🔒  SecuSissy — XSS, secrets, auth" \
-  {{PERFORMANCE}}     "performance"     "{{REC_PERFORMANCE}}"     "⚡  TurboSissy — Re-renders, bundle, CWV" \
-  {{SEO}}             "seo"             "{{REC_SEO}}"             "🌐  Canonical Sissy — Crawlability, meta, SSR" \
-  {{STYLING}}         "styling"         "{{REC_STYLING}}"         "🎨  ChicSissy — Tailwind, design system, RTL" \
-  {{CODE_QUALITY}}    "code-quality"    "{{REC_CODE_QUALITY}}"    "🧹  KISS Sissy — Readability, DRY, naming" \
-  {{REACT}}           "react"           "{{REC_REACT}}"           "⚛️  Hooked Sissy — Hooks, components, state" \
-  {{TYPESCRIPT}}      "typescript"      "{{REC_TYPESCRIPT}}"      "📝  Unknown Sissy — Type safety, inference" \
-  {{GIT}}             "git"             "{{REC_GIT}}"             "📚  Detached-HEAD Sissy — Commits, PR structure" \
-  {{QA}}              "qa"              "{{REC_QA}}"              "✅  BugSlayer Sissy — Requirements, bugs, tests" \
-  {{TEST_CONFIDENCE}} "test-confidence" "{{REC_TEST_CONFIDENCE}}" "🧪  HardToPlease Sissy — Test confidence, meaningful scenarios" \
-  --separator=",")
+    --column="✓" --column="Agent" --column="Rec" --column="Focus" \
+    --print-column=2 \
+    --width=700 --height=480 \
+    {ZENITY_ROWS_FOR_ACTIVE_PROFILE} \
+    --separator=",") || PICKER_STATUS=$?
+elif [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; then
+  SELECTED_AGENTS=$(osascript -e '
+    set chosen to choose from list {{OSASCRIPT_ITEMS_FOR_ACTIVE_PROFILE}} with title "Sissy Code Review Squad ('"$PROFILE"')" with prompt "Reviewing {project_path} — MR !{mr_iid}\nRecommended: {recommended_summary}\nSelect agents to enable:" default items {{OSASCRIPT_DEFAULTS}} with multiple selections allowed and empty selection allowed
+    if chosen is false then error number -128
+    set AppleScript'\''s text item delimiters to ","
+    return chosen as text
+  ') || PICKER_STATUS=$?
+else
+  echo "PICKER_UNAVAILABLE"
+  exit 1
+fi
 
-if [ $? -ne 0 ]; then
+if [ "$PICKER_STATUS" -ne 0 ]; then
   echo "CANCELLED"
 else
   mkdir -p .sissy
   {
     echo "# Sissy Code Review Squad Configuration"
     echo "# Written by /sissy-squad's agent picker. Edit here or re-run to change."
+    echo "profile: $PROFILE"
     echo "agents:"
-    for key in accessibility security performance seo styling code-quality react typescript git qa test-confidence; do
+    for key in $ACTIVE_KEYS; do
       case ",$SELECTED_AGENTS," in
         *",$key,"*) enabled=true ;;
         *)          enabled=false ;;
@@ -154,9 +206,35 @@ else
 fi
 ```
 
+Use these exact `zenity` row definitions when building `{ZENITY_ROWS_FOR_ACTIVE_PROFILE}` (filtered to `{profile}`):
+
+- **Frontend rows (`frontend` / `fullstack`):**
+  - `{{ACCESSIBILITY}} "accessibility" "{{REC_ACCESSIBILITY}}" "🦯  Colorblind Sissy — WCAG, ARIA, semantic HTML"`
+  - `{{CWV}} "cwv" "{{REC_CWV}}" "⚡  TurboSissy — Core Web Vitals (LCP, CLS, INP), bundle"`
+  - `{{SEO}} "seo" "{{REC_SEO}}" "🌐  Canonical Sissy — Crawlability, meta, SSR"`
+  - `{{STYLING}} "styling" "{{REC_STYLING}}" "🎨  ChicSissy — Tailwind, design system, RTL"`
+  - `{{REACT}} "react" "{{REC_REACT}}" "⚛️  Hooked Sissy — Hooks, components, state"`
+  - `{{TYPESCRIPT}} "typescript" "{{REC_TYPESCRIPT}}" "📝  Unknown Sissy — Type safety, inference"`
+- **Backend rows (`backend` / `fullstack`):**
+  - `{{MIGRATIONS}} "migrations" "{{REC_MIGRATIONS}}" "🧳  Immigrant Sissy — Zero-downtime migrations, indexes, backfills"`
+  - `{{QUERIES}} "queries" "{{REC_QUERIES}}" "👯  Join Sissy — N+1, pagination/keyset, bulk writes, store bounds"`
+  - `{{LOCKS_TRANSACTIONS}} "locks-transactions" "{{REC_LOCKS_TRANSACTIONS}}" "🍄  ACID Sissy — Short transactions, lock safety, on_commit/outbox"`
+  - `{{BACKGROUND_JOBS}} "background-jobs" "{{REC_BACKGROUND_JOBS}}" "👷  Worker Sissy — Queues, routing, idempotency, retries, schedules"`
+  - `{{CACHING}} "caching" "{{REC_CACHING}}" "🍞  Stale Sissy — Miss vs error, fail-open/closed, TTLs, invalidation"`
+  - `{{RUNTIME_RESOURCES}} "runtime-resources" "{{REC_RUNTIME_RESOURCES}}" "🔌  Throttled Sissy — CPU/RAM, worker blocking, unbounded loads"`
+  - `{{API_CONTRACTS}} "api-contracts" "{{REC_API_CONTRACTS}}" "⚖️  Lawyer Sissy — Breaking changes, HTTP semantics, validation, idempotency"`
+  - `{{RESILIENCE}} "resilience" "{{REC_RESILIENCE}}" "🐕  Watchdog Sissy — Timeouts, error handling, retries, observability"`
+- **Shared rows (all profiles):**
+  - `{{SECURITY}} "security" "{{REC_SECURITY}}" "🔒  SecuSissy — Authz, secrets, XSS/injection, PII, uploads"`
+  - `{{CODE_QUALITY}} "code-quality" "{{REC_CODE_QUALITY}}" "🧹  KISS Sissy — Readability, DRY, naming"`
+  - `{{GIT}} "git" "{{REC_GIT}}" "📚  Detached-HEAD Sissy — Commits, PR structure"`
+  - `{{QA}} "qa" "{{REC_QA}}" "✅  BugSlayer Sissy — Requirements, bugs, tests"`
+  - `{{TEST_CONFIDENCE}} "test-confidence" "{{REC_TEST_CONFIDENCE}}" "🧪  HardToPlease Sissy — Test confidence, meaningful scenarios"`
+
 The config file is written entirely in bash (no Write tool), so the save is
 deterministic. Interpret the output:
 
+- `PICKER_UNAVAILABLE` → **stop** and print the install error from 3b. Do **not** proceed.
 - `CANCELLED` → the user dismissed the dialog. Do **not** rewrite the file. Use the map from 3a as the enabled set. Print `⚠️ Selection cancelled — using existing agent config.`
 - `SAVED:<list>` → the enabled set is the comma-separated `<list>` (possibly empty). The file has been written.
 
@@ -239,10 +317,10 @@ Each agent prompt should include:
 
 {worktree_path from Step 4}
 
-Read the full changed files and their neighbors here when the diff hunk alone is
-ambiguous (server/client boundaries, existing image dimensions, whether a dynamic
-import already exists). This is a detached mirror of `origin/{source_branch}` — read
-only; do not write to it.
+Read the full changed files, their neighbors, and any referenced project docs here
+when the diff hunk alone is ambiguous (for example: server/client boundaries,
+model/serializer/admin callers, settings/router configs, or existing helpers). This
+is a detached mirror of `origin/{source_branch}` — read only; do not write to it.
 
 ### Diff Refs (for GitLab comments)
 - base_sha: {diff_refs.base_sha}
@@ -277,21 +355,29 @@ The `@agents/<agent-file>.md` placeholder above is replaced per agent row — us
 
 ### Review Agents to Spawn (The Squad)
 
-**Only spawn agents that are in the `enabled_agents` list.**
+**Only spawn agents that are in `{enabled_agents}` (filtered to `{profile}`).**
 
-| Config Key | Agent | Agent File | Focus |
-|------------|-------|------------|-------|
-| `accessibility` | 🦯 Colorblind Sissy (Accessibility) | `@agents/accessibility.md` | WCAG, ARIA, semantic HTML |
-| `security` | 🔒 SecuSissy (Security) | `@agents/security.md` | XSS, secrets, auth |
-| `performance` | ⚡ TurboSissy (Performance) | `@agents/performance.md` | Re-renders, bundle, CWV |
-| `seo` | 🌐 Canonical Sissy (SEO) | `@agents/seo.md` | Crawlability, SSR, meta |
-| `styling` | 🎨 ChicSissy (Styling) | `@agents/styling.md` | Tailwind, Design system, RTL |
-| `code-quality` | 🧹 KISS Sissy (Code Quality) | `@agents/code-quality.md` | Readability, DRY, naming |
-| `react` | ⚛️ Hooked Sissy (React) | `@agents/react.md` | Hooks, components, state |
-| `typescript` | 📝 Unknown Sissy (TypeScript) | `@agents/typescript.md` | Types, safety, inference |
-| `git` | 📚 Detached-HEAD Sissy (Git) | `@agents/git.md` | Commits, PR structure |
-| `qa` | ✅ BugSlayer Sissy (QA) | `@agents/qa.md` | Requirements, bugs, test checklists |
-| `test-confidence` | 🧪 HardToPlease Sissy (Test Confidence) | `@agents/test-confidence.md` | Confidence-bearing tests, invariants, evidence |
+| Config Key | Scope | Agent | Agent File | Focus |
+|------------|-------|-------|------------|-------|
+| `security` | `shared` | 🔒 SecuSissy (Security) | `@agents/security.md` | Authz, secrets, XSS/injection, PII, uploads |
+| `code-quality` | `shared` | 🧹 KISS Sissy (Code Quality) | `@agents/code-quality.md` | Readability, DRY, naming |
+| `git` | `shared` | 📚 Detached-HEAD Sissy (Git) | `@agents/git.md` | Commits, PR structure |
+| `qa` | `shared` | ✅ BugSlayer Sissy (QA) | `@agents/qa.md` | Requirements, bugs, test checklists |
+| `test-confidence` | `shared` | 🧪 HardToPlease Sissy (Test Confidence) | `@agents/test-confidence.md` | Confidence-bearing tests, invariants, evidence |
+| `accessibility` | `frontend` | 🦯 Colorblind Sissy (Accessibility) | `@agents/accessibility.md` | WCAG, ARIA, semantic HTML |
+| `cwv` | `frontend` | ⚡ TurboSissy (CWV) | `@agents/cwv.md` | Core Web Vitals (LCP, CLS, INP), bundle |
+| `seo` | `frontend` | 🌐 Canonical Sissy (SEO) | `@agents/seo.md` | Crawlability, SSR, meta |
+| `styling` | `frontend` | 🎨 ChicSissy (Styling) | `@agents/styling.md` | Tailwind, design system, RTL |
+| `react` | `frontend` | ⚛️ Hooked Sissy (React) | `@agents/react.md` | Hooks, components, state |
+| `typescript` | `frontend` | 📝 Unknown Sissy (TypeScript) | `@agents/typescript.md` | Types, safety, inference |
+| `migrations` | `backend` | 🧳 Immigrant Sissy (Migrations) | `@agents/migrations.md` | Schema/behavior split, zero-downtime, indexes, backfills |
+| `queries` | `backend` | 👯 Join Sissy (Queries) | `@agents/queries.md` | N+1, pagination/keyset, bulk writes, store bounds |
+| `locks-transactions` | `backend` | 🍄 ACID Sissy (Locks & Transactions) | `@agents/locks-transactions.md` | Short transactions, lock safety, on_commit/outbox |
+| `background-jobs` | `backend` | 👷 Worker Sissy (Background Jobs) | `@agents/background-jobs.md` | Queues, routing, idempotency, retries, schedules |
+| `caching` | `backend` | 🍞 Stale Sissy (Caching) | `@agents/caching.md` | Miss vs error, fail-open/closed, TTLs, invalidation |
+| `runtime-resources` | `backend` | 🔌 Throttled Sissy (Runtime & Resources) | `@agents/runtime-resources.md` | CPU/RAM, worker blocking, unbounded loads |
+| `api-contracts` | `backend` | ⚖️ Lawyer Sissy (API Contracts) | `@agents/api-contracts.md` | Breaking changes, HTTP semantics, validation, idempotency |
+| `resilience` | `backend` | 🐕 Watchdog Sissy (Resilience & Observability) | `@agents/resilience.md` | Timeouts, error handling, retries, observability |
 
 **Task Tool Parameters for ALL review agents:**
 - `subagent_type: "general-purpose"`
@@ -313,35 +399,25 @@ Each agent returns:
 ```
 Read file: ${CLAUDE_PLUGIN_ROOT}/package.json
 ```
-Extract the `version` field (e.g., "1.0.6") and store as `{plugin_version}`.
+Extract the `version` field (e.g., "2.8.0") and store as `{plugin_version}`.
 
-Create a summary note on the MR using `mcp__gitlab-mcp__create_merge_request_note`:
+Create a summary note on the MR using `mcp__gitlab-mcp__create_merge_request_note`. Include **only** the agents in `{profile}`'s active set in the table below:
 
 ```markdown
 ![Puppet Master](https://milad-afkhami.com/images/blog/sissy/puppet-master-sissy.jpg){width=300 height=300}
 
 ## Comprehensive Code Review Summary
 
-> **Reviewed by:** Sissy Code Review Squad v{plugin_version}
+> **Reviewed by:** Sissy Code Review Squad v{plugin_version} (`{profile}` profile)
 
-{If any agents were skipped, show:}
+{If any agents in the active profile were skipped, show:}
 > **Note:** Some agents were skipped for this review: {list of skipped agent names}
 
 ### Review Results by Agent
 
 | Agent | ❗ Blocking | 💡 Suggestions | 💅 Nits |
 |-------|------------|----------------|---------|
-| 🦯 Colorblind Sissy (Accessibility) | X | X | X |
-| 🔒 SecuSissy (Security) | X | X | X |
-| ⚡ TurboSissy (Performance) | X | X | X |
-| 🌐 Canonical Sissy (SEO) | X | X | X |
-| 🎨 ChicSissy (Styling) | X | X | X |
-| 🧹 KISS Sissy (Code Quality) | X | X | X |
-| ⚛️ Hooked Sissy (React) | X | X | X |
-| 📝 Unknown Sissy (TypeScript) | X | X | X |
-| 📚 Detached-HEAD Sissy (Git) | X | X | X |
-| ✅ BugSlayer Sissy (QA) | X | X | X |
-| 🧪 HardToPlease Sissy (Test Confidence) | X | X | X |
+| {One row per agent in the active profile — show "⏭️ Skipped" for disabled agents} | X | X | X |
 | **Total** | **X** | **X** | **X** |
 
 **Note:** For skipped agents, show "⏭️ Skipped" instead of counts. Only include enabled agents in totals.
@@ -376,7 +452,7 @@ config:
 ---
 xychart-beta
     title "Issues by Agent"
-    x-axis [{list of agent nick names, e.g. "Chick Sissy", "Kiss Sissy"}]
+    x-axis [{list of agent nick names, e.g. "ACID Sissy", "Join Sissy"}]
     y-axis "Issues" 0 --> {max_count + 2}
     bar [{total issues per agent}]
 ```
@@ -399,16 +475,18 @@ xychart-beta
 
 ---
 
-*Reviewed by The Squad: Colorblind Sissy (Accessibility), SecuSissy (Security), TurboSissy (Performance), Canonical Sissy (SEO), ChicSissy (Styling), KISS Sissy (Code Quality), Hooked Sissy (React), Unknown Sissy (TypeScript), Detached-HEAD Sissy (Git), BugSlayer Sissy (QA), HardToPlease Sissy (Test Confidence)*
-````
-
-After the summary note is posted, run:
-
-```bash
-(result=$(notify-send "🎀 Sissy Squad Complete" "MR: {title}\nVerdict: {verdict} — {blocking_total} blocking, {suggestions_total} suggestions, {nits_total} nits" --action="default=Open MR" --wait --icon=dialog-information); [ "$result" = "default" ] && xdg-open "$ARGUMENTS") &
+*Reviewed by The Squad ({profile}): {comma-separated list of active profile agents}*
 ```
 
-Where `{title}` is the MR title, `{verdict}` is one of `✅ APPROVED`, `⚠️ CHANGES REQUESTED`, or `💬 NEEDS DISCUSSION`, and the counts are the totals from Step 8. Clicking "Open MR" in the notification opens the MR URL (`$ARGUMENTS`) in the browser.
+After the summary note is posted, send a desktop notification if supported:
+
+```bash
+if command -v notify-send >/dev/null 2>&1; then
+  (result=$(notify-send "🎀 Sissy Squad Complete" "MR: {title}\nVerdict: {verdict} — {blocking_total} blocking, {suggestions_total} suggestions, {nits_total} nits" --action="default=Open MR" --wait --icon=dialog-information); [ "$result" = "default" ] && xdg-open "$ARGUMENTS") &
+elif [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; then
+  osascript -e 'display notification "MR: {title} — {verdict} ({blocking_total} blocking, {suggestions_total} suggestions, {nits_total} nits)" with title "🎀 Sissy Squad Complete"' &
+fi
+```
 
 ### Step 10: Clean Up the Worktree
 
@@ -431,11 +509,11 @@ Run this even if earlier steps (Steps 5–9) reported issues, so no worktree is 
 
 2b. **FETCH MR DATA** → Task(fetch-mr-diffs) → includes `source_branch` and `changed_files`
 
-3. **CONFIGURE AGENTS** → migrate/read `.sissy/review-config.yml` → determine MR-based recommendations inline → zenity picker (advisory recommendations only, checkboxes from saved config) → write `.sissy/review-config.yml` (bash) → `{enabled_agents}`
+3. **CONFIGURE AGENTS** → migrate/read `.sissy/review-config.yml` (resolve `profile` + migrate `performance` → `cwv`) → determine MR-based recommendations inline → interactive picker (`zenity` / macOS `osascript`; error if unavailable) → write `.sissy/review-config.yml` (bash) → `{enabled_agents}`
 
 4. **PROVISION WORKTREE** → prune orphans → fetch → `git worktree add --detach origin/<source_branch>` → `{worktree_path}`
 
-5. **ARCHITECTURE DISCOVERY** → Task(discovery, Project Root = worktree)
+5. **ARCHITECTURE DISCOVERY** → Task(discovery, Project Root = worktree) — discovers and generously reads all relevant project docs
 
 6. **READ CODE REVIEW STANDARDS** → Read `${CLAUDE_PLUGIN_ROOT}/rules/code-review-standards.md` (to embed)
 
@@ -443,7 +521,7 @@ Run this even if earlier steps (Steps 5–9) reported issues, so no worktree is 
    - Each receives embedded Code Review Standards + Diffs + Architecture Context + Project Root (worktree)
    - Each posts comments directly to GitLab
 
-8. **COLLECT & SUMMARIZE** → post summary note (shows skipped agents)
+8. **COLLECT & SUMMARIZE** → post summary note (shows skipped agents for the active profile)
 
 9. **CLEAN UP WORKTREE** → `git worktree remove` + `prune`
 
@@ -451,25 +529,22 @@ Run this even if earlier steps (Steps 5–9) reported issues, so no worktree is 
 
 1. **Self-contained**: There is no `sissy-setup`. This command handles config, worktree provisioning, review, and cleanup in one run.
 2. **Isolation**: The review reads a detached worktree mirroring `origin/<source_branch>`. Your main working tree — including uncommitted, unstaged changes — is never touched.
-3. **Config location**: `.sissy/review-config.yml` is read and written in your **main repo**, not the worktree. If it is absent, an existing `.claude/review-config.yml` is copied there once and left untouched. It is your per-project preference, independent of the branch.
+3. **Config location**: `.sissy/review-config.yml` is read and written in your **main repo**, not the worktree. If it is absent, an existing `.claude/review-config.yml` is copied there once and left untouched. Legacy `performance` entries are automatically mapped to `cwv`.
 4. **Deterministic config write**: The picker writes the YAML with a bash heredoc/loop, not the Write tool, so the save cannot silently fail.
 5. **Concurrent reviews are safe**: each run uses a uniquely-named worktree and removes only its own, so multiple reviews can run against the same repo at once.
 6. **MR Metadata Parser**: MUST complete before fetch (needs project_id and mr_iid).
-7. **Discovery Agent**: MUST complete before spawning review agents (uses Sonnet). It explores the worktree via the `Project Root` input.
+7. **Discovery Agent**: MUST complete before spawning review agents (uses Sonnet). It explores the worktree via the `Project Root` input, indexes all repo docs, and reads relevant ones generously.
 8. **Code Review Standards**: Orchestrator reads `${CLAUDE_PLUGIN_ROOT}/rules/code-review-standards.md` and embeds the full content in each agent's prompt.
-9. **Parallel Reviews**: All enabled review agents MUST be spawned in a single message (use Opus).
+9. **Parallel Reviews**: All enabled review agents MUST be spawned in a single message.
 10. **Direct Comments**: Each agent posts its own comments directly to GitLab; the orchestrator only posts the final summary note.
-11. **Agent files**: Do NOT read agent files (security.md, react.md, etc.) before spawning. Use `@agents/foo.md` syntax in each agent's prompt — this resolves inside the subagent's context, not the orchestrator's.
+11. **Agent files**: Do NOT read agent files (`security.md`, `react.md`, `migrations.md`, etc.) before spawning. Use `@agents/foo.md` syntax in each agent's prompt — this resolves inside the subagent's context, not the orchestrator's.
 
 ## User Project Setup
 
-For best results, users should have these files in their project:
-
-- `.claude/rules/tech-stack.md` - Project technology stack
-- `.claude/rules/component-boilerplate.md` - Component patterns
-- `.claude/rules/services-guideline.md` - Service layer patterns
-- `.claude/rules/data-flow.md` - Data architecture
+For best results, document your project's conventions and runtime constraints in
+your repository (`AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, `.claude/rules/`,
+or `docs/`). Discovery indexes all project documentation and generously reads
+whatever is relevant to each MR.
 
 `.sissy/review-config.yml` is created and maintained by this command's agent
-picker — you don't need to create it by hand. If these rule files don't exist,
-agents will still work but provide more generic feedback.
+picker — you don't need to create it by hand.

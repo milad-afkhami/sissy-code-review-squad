@@ -1,22 +1,42 @@
 # Sissy Code Review Squad
 
-A multi-agent code review plugin for Claude Code and Codex CLI that reviews GitLab merge requests across 11 specialized domains.
+A multi-agent code review plugin for Claude Code, Codex CLI, and Antigravity that reviews GitLab merge requests across **19 specialized domains** organized into `frontend`, `backend`, and `fullstack` profiles.
 
 ## The Squad
 
-| Agent | Focus Area | Blocking Criteria |
-|-------|------------|-------------------|
-| 🦯 **Colorblind Sissy** | Accessibility | WCAG A/AA violations |
-| 🔒 **SecuSissy** | Security | XSS, exposed secrets, auth bypass |
-| ⚡ **TurboSissy** | Performance | Memory leaks, N+1 queries |
-| 🌐 **Canonical Sissy** | SEO | Hidden content, missing meta tags |
-| 🎨 **ChicSissy** | Styling | Design system violations, broken layouts |
-| 🧹 **KISS Sissy** | Code Quality | Massive functions, unmaintainable code |
-| ⚛️ **Hooked Sissy** | React | Missing cleanup, missing keys |
-| 📝 **Unknown Sissy** | TypeScript | `any` types, unsafe assertions |
-| 📚 **Detached-HEAD Sissy** | Git | Secrets in commits |
-| ✅ **BugSlayer Sissy** | QA | Missing requirements, critical bugs |
-| 🧪 **HardToPlease Sissy** | Test confidence | False confidence, missing scenarios, weak assertions |
+### Shared Agents (all profiles)
+
+| Agent | Key | Focus Area | Blocking Criteria |
+|-------|-----|------------|-------------------|
+| 🔒 **SecuSissy** | `security` | Security | Auth/IDOR bypass, XSS/injection, exposed secrets, PII leaks |
+| 🧹 **KISS Sissy** | `code-quality` | Code Quality | Massive functions, unmaintainable code |
+| 📚 **Detached-HEAD Sissy** | `git` | Git | Secrets in commits, broken MR hygiene |
+| ✅ **BugSlayer Sissy** | `qa` | QA | Missing requirements, critical bugs |
+| 🧪 **HardToPlease Sissy** | `test-confidence` | Test Confidence | False confidence, missing scenarios, weak assertions |
+
+### Frontend Agents (`frontend` / `fullstack` profiles)
+
+| Agent | Key | Focus Area | Blocking Criteria |
+|-------|-----|------------|-------------------|
+| 🦯 **Colorblind Sissy** | `accessibility` | Accessibility | WCAG A/AA violations |
+| ⚡ **TurboSissy** | `cwv` | Core Web Vitals | LCP/CLS/INP regressions, heavy client bundles |
+| 🌐 **Canonical Sissy** | `seo` | SEO | Hidden content, missing meta tags |
+| 🎨 **ChicSissy** | `styling` | Styling | Design system violations, broken layouts |
+| ⚛️ **Hooked Sissy** | `react` | React | Hook violations, missing cleanup, missing keys |
+| 📝 **Unknown Sissy** | `typescript` | TypeScript | `any` types, unsafe assertions |
+
+### Backend Agents (`backend` / `fullstack` profiles)
+
+| Agent | Key | Focus Area | Blocking Criteria |
+|-------|-----|------------|-------------------|
+| 🧳 **Immigrant Sissy** | `migrations` | Migrations & Data Integrity | Deploy-breaking migrations, hot-table locks, unsafe cascades/floats |
+| 👯 **Join Sissy** | `queries` | Queries | N+1 queries, unbounded scans, unsafe bulk writes |
+| 🍄 **ACID Sissy** | `locks-transactions` | Locks & Transactions | Network I/O in `atomic()`, deadlocks, pooling-unsafe locks |
+| 👷 **Worker Sissy** | `background-jobs` | Background Jobs | Unrouted/default queues, non-idempotent tasks, unbounded retries |
+| 🍞 **Stale Sissy** | `caching` | Caching | `KEYS *`, fail-open locks/quotas, cross-tenant keys, stampedes |
+| 🔌 **Throttled Sissy** | `runtime-resources` | Runtime & Resources | Worker/event-loop blocking, unbounded memory loads, leaks |
+| ⚖️ **Lawyer Sissy** | `api-contracts` | API Contracts | Breaking payload changes, bad HTTP semantics, non-idempotent writes |
+| 🐕 **Watchdog Sissy** | `resilience` | Resilience & Observability | Missing timeouts, swallowed exceptions, blind failure paths |
 
 ## Installation
 
@@ -71,27 +91,16 @@ source branch and remove it when done. There is no separate setup step.
 
 ## Configuration
 
-`sissy-squad` shows a zenity picker each run and writes your selection to
-`.sissy/review-config.yml`. You can also edit that file directly to enable/disable
-agents:
+`sissy-squad` shows an interactive picker (`zenity` on Linux/macOS, native `osascript` fallback on macOS) each run and writes your selection to `.sissy/review-config.yml`. Set `profile` to `frontend` (default for existing configs), `backend`, or `fullstack` (auto-detected on new repos):
 
 ```yaml
+profile: frontend  # frontend | backend | fullstack
+
 agents:
-  accessibility:
-    enabled: true
+  # Shared
   security:
     enabled: true
-  performance:
-    enabled: true
-  seo:
-    enabled: false    # Disable for non-web projects
-  styling:
-    enabled: true
   code-quality:
-    enabled: true
-  react:
-    enabled: true
-  typescript:
     enabled: true
   git:
     enabled: true
@@ -99,11 +108,22 @@ agents:
     enabled: true
   test-confidence:
     enabled: true
+  # Frontend
+  accessibility:
+    enabled: true
+  cwv:
+    enabled: true
+  seo:
+    enabled: false    # Disable for non-web projects
+  styling:
+    enabled: true
+  react:
+    enabled: true
+  typescript:
+    enabled: true
 ```
 
-When upgrading, if the neutral file is absent and `.claude/review-config.yml`
-exists, the next `sissy-squad` run copies the legacy file unchanged to `.sissy/`.
-The legacy file is left untouched; future picker saves use only `.sissy/`.
+When upgrading, if `.sissy/review-config.yml` is absent and `.claude/review-config.yml` exists, the next `sissy-squad` run copies the legacy file unchanged to `.sissy/`. Existing `performance:` entries are automatically mapped to `cwv:`.
 
 ## Comment Format
 
@@ -116,20 +136,9 @@ All review comments use consistent severity prefixes:
 | `💅 [nit]` | Style preference | No |
 | `❓ [question]` | Needs clarification | No |
 
-## Recommended Project Files
+## Project Documentation Discovery
 
-For best results, create these files in your project's `.claude/rules/` directory:
-
-| File | Purpose |
-|------|---------|
-| `tech-stack.md` | Your project's technology stack (React, Next.js, TypeScript, etc.) |
-| `component-boilerplate.md` | Component patterns and conventions |
-| `services-guideline.md` | Service layer patterns |
-| `data-flow.md` | Data architecture and state management |
-
-These files help the Discovery agent provide project-specific context to reviewers.
-
-**Note:** Some agents (React, TypeScript, Code Quality, Styling) will check for these files and provide more targeted feedback when they exist. If files are missing, agents gracefully continue with generic best practices.
+Discovery automatically indexes all documentation in your repository (`AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, `.claude/rules/`, `docs/`, nested `AGENTS.md`/`README.md`) and generously reads everything relevant to each MR's changed files, preserving concrete runtime constraints verbatim for all reviewers.
 
 ## How It Works
 
