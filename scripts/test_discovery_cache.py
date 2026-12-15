@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 import subprocess
 import sys
@@ -37,41 +36,10 @@ SAMPLE_DISCOVERY = """## Architecture Context for Code Review
 - Always use `next/image` with explicit dimensions for hero media.
 - Never import server-only modules into client components.
 
-### Affected Scope
-
-| Type | Items |
-| --- | --- |
-| Areas | apps/web/src/old-mr-feature |
-| Domains | components, hooks |
-
-## Extra Top-Level Section
-
-Must NOT be swallowed when Affected Scope is stripped.
-
 ### Project Structure
 
 - **Type:** Monorepo
 - **Architecture:** Feature-based
-
-### Reviewer Guidance
-
-1. Enforce explicit image dimensions on above-the-fold elements.
-
----
-
-### Structured Data
-
-```json
-{
-  "projectType": "monorepo",
-  "stack": "frontend",
-  "architecture": "feature-based",
-  "affectedAreas": ["apps/web/src/old-mr-feature"],
-  "affectedDomains": ["components", "hooks"],
-  "docsRead": ["AGENTS.md"],
-  "techStack": {"framework": "Next.js 15"}
-}
-```
 """
 
 
@@ -80,7 +48,6 @@ class DiscoveryCacheTests(unittest.TestCase):
         _git(repo, "init", "-b", "main")
         _git(repo, "config", "user.email", "dev@example.com")
         _git(repo, "config", "user.name", "Dev")
-        _git(repo, "remote", "add", "origin", "git@hamgit.ir:org/demo-repo.git")
         (repo / "AGENTS.md").write_text("# Agents\nRules v1\n", encoding="utf-8")
         (repo / "package.json").write_text('{"name": "demo"}\n', encoding="utf-8")
         (repo / "src").mkdir()
@@ -122,7 +89,7 @@ class DiscoveryCacheTests(unittest.TestCase):
             self.assertIn("backend/settings/prod.py", indexed)
             self.assertIn(".cursor/rules/style.mdc", indexed)
 
-    def test_save_strips_affected_scope_and_structured_data_mr_fields_without_swallowing_h2(self) -> None:
+    def test_cache_is_isolated_per_mr_key_and_preserves_discovery_verbatim(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             repo = root / "repo"
@@ -130,37 +97,30 @@ class DiscoveryCacheTests(unittest.TestCase):
             self._init_repo(repo)
             cache_dir = root / "cache"
 
-            miss = discovery_cache.cmd_lookup(
-                mock.MagicMock(repo_dir=str(repo), cache_dir=str(cache_dir))
+            # Save for MR 22107:158
+            miss_158 = discovery_cache.cmd_lookup(
+                mock.MagicMock(repo_dir=str(repo), mr_key="22107:158", cache_dir=str(cache_dir))
             )
-            self.assertFalse(miss["hit"])
-            self.assertEqual("org_demo-repo", miss["repo_slug"])
-
+            self.assertFalse(miss_158["hit"])
             raw_in = root / "raw.md"
             raw_in.write_text(SAMPLE_DISCOVERY, encoding="utf-8")
-            saved = discovery_cache.cmd_save(
-                mock.MagicMock(cache_path=miss["cache_path"], input=str(raw_in))
+            discovery_cache.cmd_save(
+                mock.MagicMock(cache_path=miss_158["cache_path"], input=str(raw_in))
             )
-            self.assertTrue(saved["saved"])
 
-            cached_text = Path(miss["cache_path"]).read_text(encoding="utf-8")
-            # MR-specific section and JSON fields stripped
-            self.assertNotIn("### Affected Scope", cached_text)
-            self.assertNotIn("old-mr-feature", cached_text)
-            self.assertNotIn("affectedAreas", cached_text)
-            self.assertNotIn("affectedDomains", cached_text)
-            # Following H2 and repo-wide sections preserved intact
-            self.assertIn("## Extra Top-Level Section", cached_text)
-            self.assertIn("Must NOT be swallowed", cached_text)
-            self.assertIn("### Hard Runtime & Repo Constraints", cached_text)
-            self.assertIn('"projectType": "monorepo"', cached_text)
-
-            hit = discovery_cache.cmd_lookup(
-                mock.MagicMock(repo_dir=str(repo), cache_dir=str(cache_dir))
+            # Same MR hits and preserves content verbatim
+            hit_158 = discovery_cache.cmd_lookup(
+                mock.MagicMock(repo_dir=str(repo), mr_key="22107:158", cache_dir=str(cache_dir))
             )
-            self.assertTrue(hit["hit"])
-            self.assertEqual(miss["cache_path"], hit["cache_path"])
-            self.assertIsNotNone(hit["age_hours"])
+            self.assertTrue(hit_158["hit"])
+            self.assertEqual(SAMPLE_DISCOVERY, Path(hit_158["cache_path"]).read_text(encoding="utf-8"))
+
+            # Different MR in same repo MUST NOT collide
+            miss_159 = discovery_cache.cmd_lookup(
+                mock.MagicMock(repo_dir=str(repo), mr_key="22107:159", cache_dir=str(cache_dir))
+            )
+            self.assertFalse(miss_159["hit"])
+            self.assertNotEqual(hit_158["cache_path"], miss_159["cache_path"])
 
     def test_rejects_tiny_cache_files_on_both_save_and_lookup(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -170,11 +130,10 @@ class DiscoveryCacheTests(unittest.TestCase):
             self._init_repo(repo)
             cache_dir = root / "cache"
 
-            # Save rejects tiny input
             bad_in = root / "bad.md"
             bad_in.write_text("Error: failed", encoding="utf-8")
             miss = discovery_cache.cmd_lookup(
-                mock.MagicMock(repo_dir=str(repo), cache_dir=str(cache_dir))
+                mock.MagicMock(repo_dir=str(repo), mr_key="1:1", cache_dir=str(cache_dir))
             )
             with self.assertRaises(ValueError):
                 discovery_cache.cmd_save(
@@ -182,15 +141,14 @@ class DiscoveryCacheTests(unittest.TestCase):
                 )
             self.assertFalse(Path(miss["cache_path"]).exists())
 
-            # Corrupt/truncated file on disk must still register as cache miss
             Path(miss["cache_path"]).parent.mkdir(parents=True, exist_ok=True)
             Path(miss["cache_path"]).write_text("truncated", encoding="utf-8")
             corrupt_lookup = discovery_cache.cmd_lookup(
-                mock.MagicMock(repo_dir=str(repo), cache_dir=str(cache_dir))
+                mock.MagicMock(repo_dir=str(repo), mr_key="1:1", cache_dir=str(cache_dir))
             )
             self.assertFalse(corrupt_lookup["hit"])
 
-    def test_lookup_respects_sissy_cache_dir_env_and_fails_closed_on_non_git_dir(self) -> None:
+    def test_lookup_respects_sissy_cache_dir_env_and_fails_closed_on_invalid_inputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             repo = root / "repo"
@@ -199,15 +157,20 @@ class DiscoveryCacheTests(unittest.TestCase):
             custom_cache = root / "custom-cache"
             with mock.patch.dict("os.environ", {"SISSY_CACHE_DIR": str(custom_cache)}):
                 res = discovery_cache.cmd_lookup(
-                    mock.MagicMock(repo_dir=str(repo), cache_dir=None)
+                    mock.MagicMock(repo_dir=str(repo), mr_key="10:20", cache_dir=None)
                 )
             self.assertTrue(res["cache_path"].startswith(str(custom_cache.resolve())))
+
+            with self.assertRaises(ValueError):
+                discovery_cache.cmd_lookup(
+                    mock.MagicMock(repo_dir=str(repo), mr_key=":::", cache_dir=str(custom_cache))
+                )
 
             non_git = root / "not-git"
             non_git.mkdir()
             with self.assertRaises(RuntimeError):
                 discovery_cache.cmd_lookup(
-                    mock.MagicMock(repo_dir=str(non_git), cache_dir=str(custom_cache))
+                    mock.MagicMock(repo_dir=str(non_git), mr_key="10:20", cache_dir=str(custom_cache))
                 )
 
 

@@ -265,7 +265,9 @@ Interpret the output:
 Check the content-addressed discovery cache for `{worktree_path}` first:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/discovery_cache.py" lookup --repo-dir "{worktree_path}"
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/discovery_cache.py" lookup \
+  --repo-dir "{worktree_path}" \
+  --mr-key "{project_id}:{mr_iid}"
 ```
 
 - If `hit` is `true`, read `{cache_path}` and store its contents as `{architecture_context}` — skip spawning `@agents/discovery.md`.

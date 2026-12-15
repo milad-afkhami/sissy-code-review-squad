@@ -118,7 +118,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/batch_followup.py" \
 Next, check the content-addressed discovery cache for `{worktree_path}` (runs in <100ms, zero tokens):
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/discovery_cache.py" lookup --repo-dir "{worktree_path}"
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/discovery_cache.py" lookup \
+  --repo-dir "{worktree_path}" \
+  --mr-key "{project_id}:{mr_iid}"
 ```
 
 - If `hit` is `true`, read `{cache_path}` and store its contents as `{architecture_context}` — skip spawning `@agents/discovery.md`. (If `{architecture_context}` from an earlier `/sissy-squad` run on this repo is already in the current conversation and the fingerprint matches `{cache_path}`, you may reuse it without re-reading.)

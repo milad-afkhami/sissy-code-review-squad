@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Content-addressed cache for Architecture Discovery output.
+"""Content-addressed per-MR cache for Architecture Discovery output.
 
-Hashes the git blob SHAs of tracked documentation and stack/runtime manifest
-files inside the review worktree so any change to repo docs, configs, or
-manifests automatically invalidates the cache.
+Keys cached Discovery markdown by `(mr_key, doc_manifest_fingerprint)` where
+`mr_key` is `<project_id>:<mr_iid>` and `doc_manifest_fingerprint` is a SHA-256
+over git blob SHAs of tracked documentation and stack/runtime manifest files in
+the review worktree.
 
 Subcommands:
-  lookup  Compute the repo doc/manifest fingerprint for --repo-dir and report
-          whether a cached Architecture Context markdown file exists.
+  lookup  Compute the doc/manifest fingerprint for --repo-dir and report
+          whether a cached Architecture Context markdown file exists for --mr-key.
 
-  save    Strip MR-specific `### Affected Scope` and clear MR-specific
-          `affectedAreas`/`affectedDomains` in `### Structured Data`, then
-          atomically persist the Discovery markdown to --cache-path.
+  save    Atomically persist the Discovery markdown to --cache-path (rejecting
+          empty or truncated outputs).
 """
 
 from __future__ import annotations
@@ -81,14 +81,6 @@ MANIFEST_PATTERNS = (
 # Minimum non-trivial markdown length so an empty/errored Discovery reply never poisons the cache.
 MIN_CACHE_CHARS = 200
 
-AFFECTED_SCOPE_RE = re.compile(
-    r"(?ms)^#{2,3}\s+Affected Scope\b.*?(?=^#{1,3}\s+|^---\s*$|\Z)"
-)
-
-STRUCTURED_DATA_JSON_RE = re.compile(
-    r"(?ms)(^###\s+Structured Data\s*\n+```json\s*\n)(.*?)(\n```)"
-)
-
 
 def is_architecture_file(rel_path: str) -> bool:
     """Return True if rel_path is a doc or stack/runtime manifest that affects Discovery."""
@@ -137,16 +129,11 @@ def _git(repo_dir: Path, *args: str, check: bool = True) -> subprocess.Completed
     )
 
 
-def _repo_slug(repo_dir: Path) -> str:
-    res = _git(repo_dir, "remote", "get-url", "origin", check=False)
-    raw = res.stdout.decode("utf-8", errors="replace").strip() if res.returncode == 0 else ""
-    if raw:
-        cleaned = re.sub(r"\.git/?$", "", raw)
-        cleaned = re.sub(r"^(?:https?://[^/]+/|ssh://[^/]+/|[^@]+@[^:]+:)", "", cleaned)
-        slug = re.sub(r"[^a-zA-Z0-9._-]+", "_", cleaned).strip("_")
-        if slug:
-            return slug.lower()
-    return re.sub(r"[^a-zA-Z0-9._-]+", "_", repo_dir.resolve().name).strip("_").lower() or "repo"
+def _sanitize_mr_key(mr_key: str) -> str:
+    slug = re.sub(r"[^a-zA-Z0-9._-]+", "_", mr_key.strip()).strip("_")
+    if not slug:
+        raise ValueError(f"Invalid --mr-key: {mr_key!r}")
+    return slug
 
 
 def compute_fingerprint(repo_dir: Path) -> tuple[str, list[str]]:
@@ -199,33 +186,12 @@ def _default_cache_root(cache_dir_override: str | None = None) -> Path:
     return (Path(tempfile.gettempdir()) / "sissy-cache").resolve()
 
 
-def _sanitize_structured_data(match: re.Match[str]) -> str:
-    prefix, body, suffix = match.group(1), match.group(2), match.group(3)
-    try:
-        data = json.loads(body)
-    except json.JSONDecodeError:
-        return match.group(0)
-    if isinstance(data, dict):
-        data.pop("affectedAreas", None)
-        data.pop("affectedDomains", None)
-        return f"{prefix}{json.dumps(data, ensure_ascii=False, indent=2)}{suffix}"
-    return match.group(0)
-
-
-def strip_mr_specific_sections(markdown: str) -> str:
-    """Remove MR-specific `Affected Scope` and `affectedAreas`/`affectedDomains`."""
-    cleaned = AFFECTED_SCOPE_RE.sub("", markdown)
-    cleaned = STRUCTURED_DATA_JSON_RE.sub(_sanitize_structured_data, cleaned)
-    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip() + "\n"
-    return cleaned
-
-
 def cmd_lookup(args: argparse.Namespace) -> dict:
     repo_dir = Path(args.repo_dir).resolve()
+    mr_slug = _sanitize_mr_key(args.mr_key)
     fingerprint, indexed_files = compute_fingerprint(repo_dir)
     cache_root = _default_cache_root(args.cache_dir)
-    slug = _repo_slug(repo_dir)
-    cache_path = cache_root / "discovery" / slug / f"{fingerprint}.md"
+    cache_path = cache_root / "discovery" / mr_slug / f"{fingerprint}.md"
 
     hit = cache_path.is_file() and cache_path.stat().st_size >= MIN_CACHE_CHARS
     age_hours = None
@@ -234,7 +200,7 @@ def cmd_lookup(args: argparse.Namespace) -> dict:
 
     return {
         "hit": hit,
-        "repo_slug": slug,
+        "mr_key": mr_slug,
         "fingerprint": fingerprint,
         "cache_path": str(cache_path),
         "age_hours": age_hours,
@@ -244,19 +210,18 @@ def cmd_lookup(args: argparse.Namespace) -> dict:
 
 def cmd_save(args: argparse.Namespace) -> dict:
     cache_path = Path(args.cache_path).resolve()
-    raw = Path(args.input).read_text(encoding="utf-8")
-    cleaned = strip_mr_specific_sections(raw)
-    if len(cleaned.strip()) < MIN_CACHE_CHARS:
+    content = Path(args.input).read_text(encoding="utf-8")
+    if len(content.strip()) < MIN_CACHE_CHARS:
         raise ValueError(
             f"Refusing to cache discovery output shorter than {MIN_CACHE_CHARS} chars "
-            f"(got {len(cleaned.strip())})"
+            f"(got {len(content.strip())})"
         )
 
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".sissy-cache-", dir=str(cache_path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(cleaned)
+            fh.write(content)
         os.replace(tmp_name, cache_path)
     except Exception:
         try:
@@ -276,8 +241,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_lookup = sub.add_parser("lookup", help="Check whether cached Discovery context exists.")
+    p_lookup = sub.add_parser("lookup", help="Check whether cached Discovery context exists for an MR.")
     p_lookup.add_argument("--repo-dir", required=True, help="Path to git worktree or repo.")
+    p_lookup.add_argument("--mr-key", required=True, help="MR identifier, e.g. <project_id>:<mr_iid>.")
     p_lookup.add_argument("--cache-dir", default=None, help="Override cache root directory.")
 
     p_save = sub.add_parser("save", help="Atomically persist Discovery output to cache.")
