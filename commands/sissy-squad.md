@@ -69,8 +69,6 @@ Parse the JSON printed to stdout to get:
 
 The full diff payload is saved to `{mr_data_path}` (JSON) and `{mr_diff_path}` (unified diff) on disk — do not dump the full diff into the orchestrator context.
 
-**Fallback:** If `fetch_mr.py` fails due to missing local GitLab credentials or custom auth, fall back to spawning `@agents/parse-mr-metadata.md` with `{$ARGUMENTS}` and then `@agents/fetch-mr-diffs.md` with `project_id` and `mr_iid` (no `file_filter`).
-
 ### Step 3: Configure Agents (Interactive)
 
 Pick which agents from the active profile run and save the choice to `.sissy/review-config.yml`
@@ -498,10 +496,8 @@ Run this even if earlier steps (Steps 5–9) reported issues, so no worktree is 
 
 1. **VALIDATE INPUT** → non-empty MR URL
 
-2. **PARSE MR METADATA** → Task(parse-mr-metadata)
-   - Output: `{project_id, mr_iid, project_path}` JSON
-
-2b. **FETCH MR DATA** → Task(fetch-mr-diffs) → includes `source_branch` and `changed_files`
+2. **FETCH MR METADATA & DIFFS** → `fetch_mr.py fetch-review`
+   - Output: compact metadata + `changed_files_summary`, full diff persisted to `{mr_data_path}` / `{mr_diff_path}`
 
 3. **CONFIGURE AGENTS** → migrate/read `.sissy/review-config.yml` (resolve `profile` + migrate `performance` → `cwv`) → determine MR-based recommendations inline → interactive picker (`zenity` / macOS `osascript`; error if unavailable) → write `.sissy/review-config.yml` (bash) → `{enabled_agents}`
 

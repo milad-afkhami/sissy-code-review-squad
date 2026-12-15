@@ -613,11 +613,18 @@ def main(argv: list[str] | None = None) -> int:
     p_fu.add_argument("--mr-url", required=True, help="GitLab merge request URL.")
     p_fu.add_argument("--out-dir", default=None, help="Output directory for followup artifacts.")
 
+    p_meta = sub.add_parser("fetch-meta", help="Fetch MR metadata only (project_id, mr_iid, branches).")
+    p_meta.add_argument("--mr-url", required=True, help="GitLab merge request URL.")
+
     args = parser.parse_args(argv)
     if args.cmd == "fetch-review":
         out = cmd_fetch_review(args)
-    else:
+    elif args.cmd == "fetch-followup":
         out = cmd_fetch_followup(args)
+    else:
+        parsed = parse_mr_url(args.mr_url)
+        api_base, token = resolve_gitlab_config(args.mr_url)
+        out = fetch_mr_metadata(api_base, token, parsed["project_path"], parsed["mr_iid"])
 
     json.dump(out, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")

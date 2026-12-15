@@ -62,8 +62,6 @@ Wait for the classifier to complete. It writes `{run_dir}/classification.json`, 
 - `result_path` (`{run_dir}/result.json`)
 - `total_unresolved`, `addressed_count`, `disagreement_count`, `untouched_count`, and optional `warnings`
 
-**Fallback:** If `fetch_mr.py` fails due to missing local GitLab credentials or custom auth, fall back to spawning `@agents/parse-mr-metadata.md` with `{$ARGUMENTS}`, then `@agents/classify-mr-discussions.md` without `worksheet_path`, and then `@agents/fetch-mr-diffs.md` in Step 3.
-
 **Consistency guardrail (do this before proceeding):** verify:
 
 - `addressed_count + disagreement_count + untouched_count == total_unresolved`
@@ -76,9 +74,7 @@ If `addressed_count == 0` **and** `disagreement_count == 0`, skip directly to St
 
 ### Step 3: Resolve MR Branch & Changed Files
 
-When Step 1 & 2 ran via `fetch_mr.py fetch-followup`, `source_branch`, `description`, and `diff_refs` are already available from `{run_dir}/mr_meta.json` — skip spawning `@agents/fetch-mr-diffs.md`.
-
-Only if the fallback path was used in Step 1 & 2 (so `source_branch` is not yet known), spawn `@agents/fetch-mr-diffs.md` with `project_id`, `mr_iid`, and `file_filter` (unique `new_path` values from `addressed` and `disagreements`).
+`source_branch`, `description`, and `diff_refs` are already available from `{run_dir}/mr_meta.json` (fetched in Step 1 & 2).
 
 ### Step 3b: Provision the Isolated Worktree
 
@@ -324,20 +320,16 @@ Run this even if earlier steps reported issues, so no worktree is left behind. I
 
 ## Pipeline Overview
 
-1. **PARSE MR METADATA** → Task(parse-mr-metadata)
-   - Output: `{project_id, mr_iid, project_path}` JSON
+1. **FETCH METADATA, DISCUSSIONS & PREP** → `fetch_mr.py fetch-followup`
+   - Fetches MR metadata (`source_branch`, `description`, `diff_refs`), paginates discussions, and runs `classify_discussions.py prep`
+   - If `to_classify_count == 0` → skip directly to summary (no subagents, no worktree)
 
-2. **FETCH DISCUSSIONS + CLASSIFY THREADS** → Task(classify-mr-discussions)
-   - Fetches, paginates, filters, splits `untouched` mechanically, and classifies
-     the has-reply threads (`addressed` vs `disagreement`) via judgment
-   - Output: `{addressed, disagreements, total_unresolved, addressed_count, disagreement_count, untouched_count}` JSON
-   - Guardrail: counts must reconcile against `total_unresolved` (see Step 2)
+2. **CLASSIFY THREADS** → Task(classify-mr-discussions)
+   - Classifies `worksheet.json`, runs `assemble` → persists `{run_dir}/result.json`
+   - Guardrail: counts must reconcile against `total_unresolved`
    - If 0 addressed AND 0 disagreements → skip to summary (no worktree)
 
-3. **FETCH MR DATA** → Task(fetch-mr-diffs, file_filter)
-   - Output: `{source_branch, description, changed_files}` JSON
-
-3b. **PROVISION WORKTREE** → prune orphans → fetch → `git worktree add --detach origin/<source_branch>` → `{worktree_path}`
+3. **PROVISION WORKTREE** → prune orphans → fetch → `git worktree add --detach origin/<source_branch>` → `{worktree_path}`
 
 4. **ARCHITECTURE DISCOVERY** → Task(discovery, Project Root = worktree)
 

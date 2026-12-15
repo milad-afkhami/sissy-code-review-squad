@@ -235,7 +235,7 @@ the missing context explicitly; do not treat a truncated read as a complete one.
 
 ## Model Tiers
 
-Map canonical Claude model tiers to the first available Codex model in each ordered list. All candidates in a row use that row's reasoning effort:
+Map canonical tiers (defined in `config/models.yml`) to the first available Codex model in each ordered list. All candidates in a row use that row's reasoning effort:
 
 | Claude tier | Ordered Codex models | Reasoning effort |
 | --- | --- | --- |
@@ -247,8 +247,8 @@ Use this filename-to-tier metadata before the child reads its canonical file:
 
 | Canonical agent file | Tier |
 | --- | --- |
-| `agents/parse-mr-metadata.md` | Haiku |
-| `agents/fetch-mr-diffs.md` | Haiku |
+| `agents/classify-mr-discussions.md` | Haiku |
+| `agents/git.md` | Haiku |
 | `agents/security.md` | Opus |
 | `agents/migrations.md` | Opus |
 | `agents/queries.md` | Opus |
@@ -257,11 +257,9 @@ Use this filename-to-tier metadata before the child reads its canonical file:
 | `agents/api-contracts.md` | Sonnet |
 | `agents/background-jobs.md` | Sonnet |
 | `agents/caching.md` | Sonnet |
-| `agents/classify-mr-discussions.md` | Sonnet |
 | `agents/code-quality.md` | Sonnet |
 | `agents/cwv.md` | Sonnet |
 | `agents/discovery.md` | Sonnet |
-| `agents/git.md` | Sonnet |
 | `agents/qa.md` | Sonnet |
 | `agents/react.md` | Sonnet |
 | `agents/resilience.md` | Sonnet |

@@ -9,13 +9,15 @@ Remove all discussions and notes from merge request `$ARGUMENTS` to prepare for 
 
 ## Instructions
 
-### Step 1: Parse MR Metadata
+### Step 1: Resolve MR Metadata
 
-**Spawn the MR Metadata Parser Agent** to extract project info and MR IID from the URL.
+Run the bundled fetcher script to resolve `project_id` and `mr_iid` from the MR URL:
 
-Read and execute the parser agent instructions from `@agents/parse-mr-metadata.md` with the MR URL as input: `{$ARGUMENTS}`
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fetch_mr.py" fetch-meta --mr-url "$ARGUMENTS"
+```
 
-**Wait for the Parser Agent to complete** and parse its JSON output to get:
+Parse the JSON printed to stdout to get:
 
 - `project_id`
 - `mr_iid`
