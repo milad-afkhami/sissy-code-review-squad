@@ -1,5 +1,5 @@
 ---
-model: sonnet
+model: opus
 ---
 
 # ⚡ TurboSissy (Performance & Core Web Vitals Review Agent)

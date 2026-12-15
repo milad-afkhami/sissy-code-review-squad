@@ -75,6 +75,9 @@ class ModelTierConsistencyTests(unittest.TestCase):
         self.assertEqual("high", tiers["high"]["codex.reasoning_effort"])
         self.assertNotIn("gpt-5.6", text)
 
+        self.assertEqual("flash_lite", tiers["low"]["antigravity"])
+        self.assertEqual("flash", tiers["mid"]["antigravity"])
+        self.assertEqual("pro", tiers["high"]["antigravity"])
         # Antigravity invoke_subagent only accepts these 4 enum values
         valid_agy = {"flash_lite", "flash", "inherit", "pro"}
         for tier_name, cfg in tiers.items():

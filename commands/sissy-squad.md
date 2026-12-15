@@ -262,15 +262,25 @@ Interpret the output:
 
 ### Step 5: Architecture Discovery
 
-**Before spawning review agents**, spawn the Architecture Discovery agent to gather project context.
+Check the content-addressed discovery cache for `{worktree_path}` first:
 
-Read and execute the discovery agent instructions from `@agents/discovery.md` with:
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/discovery_cache.py" lookup \
+  --repo-dir "{worktree_path}" \
+  --mr-key "{project_id}:{mr_iid}"
+```
 
-- **Project Root**: {worktree_path from Step 4}
-- **Changed Files**: List all file paths from the diff, one per line
-- **MR Description**: {MR description if available}
-
-**Wait for the Discovery Agent to complete** and store its output as `{architecture_context}`.
+- If `hit` is `true`, read `{cache_path}` and store its contents as `{architecture_context}` — skip spawning `@agents/discovery.md`.
+- If `hit` is `false` (or if `discovery_cache.py` fails — treat cache errors as non-fatal), spawn the Architecture Discovery agent (`@agents/discovery.md`) with:
+  - **Project Root**: `{worktree_path from Step 4}`
+  - **Changed Files**: List all file paths from the diff, one per line
+  - **MR Description**: `{MR description if available}`
+  Wait for it to complete, store its output as `{architecture_context}`, write it to `{out_dir}/discovery.md`, and save it to the cache (non-fatal if `save` fails):
+  ```bash
+  python3 "${CLAUDE_PLUGIN_ROOT}/scripts/discovery_cache.py" save \
+    --cache-path "{cache_path}" \
+    --input "{out_dir}/discovery.md"
+  ```
 
 ### Step 6: Read Code Review Standards
 
@@ -503,7 +513,7 @@ Run this even if earlier steps (Steps 5–9) reported issues, so no worktree is 
 
 4. **PROVISION WORKTREE** → prune orphans → fetch → `git worktree add --detach origin/<source_branch>` → `{worktree_path}`
 
-5. **ARCHITECTURE DISCOVERY** → Task(discovery, Project Root = worktree) — discovers and generously reads all relevant project docs
+5. **ARCHITECTURE DISCOVERY** → `discovery_cache.py lookup` → reuse cached context on hit, else Task(discovery, Project Root = worktree) + `discovery_cache.py save`
 
 6. **READ CODE REVIEW STANDARDS** → Read `${CLAUDE_PLUGIN_ROOT}/rules/code-review-standards.md` (to embed)
 

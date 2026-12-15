@@ -6,20 +6,18 @@
 #   `claude` column below.
 # - Antigravity's `invoke_subagent` tool only accepts the 4 enum values
 #   `flash_lite`, `flash`, `inherit`, `pro` (not UI model names like Neon/Hydrogen).
-#   `mid` uses `inherit` so mid-tier reviewers run on your selected session model
-#   rather than downgrading to `flash` or forcing `pro`.
 
 tiers:
   low:
     claude: haiku
-    antigravity: flash
+    antigravity: flash_lite
     codex:
       model: gpt-6-luna
       reasoning_effort: medium
 
   mid:
     claude: sonnet
-    antigravity: inherit
+    antigravity: flash
     codex:
       model: gpt-6-sol
       reasoning_effort: medium
@@ -39,7 +37,6 @@ agents:
   background-jobs: mid
   caching: mid
   code-quality: mid
-  cwv: mid
   discovery: mid
   qa: mid
   react: mid
@@ -48,9 +45,10 @@ agents:
   seo: mid
   styling: mid
   test-confidence: mid
-  thread-evaluator: mid
   typescript: mid
+  cwv: high
   locks-transactions: high
   migrations: high
   queries: high
   security: high
+  thread-evaluator: high

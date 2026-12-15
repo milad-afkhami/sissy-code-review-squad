@@ -1,5 +1,5 @@
 ---
-model: sonnet
+model: opus
 subagent_type: general-purpose
 ---
 
