@@ -146,15 +146,11 @@ class CodexCompatibilityTests(unittest.TestCase):
         ):
             self.assertIn(operation, body)
 
-        for row in (
-            "| Haiku | `gpt-5.6-luna` → `gpt-6-luna` | `medium` |",
-            "| Sonnet | `gpt-5.6-sol` → `gpt-6-sol` | `high` |",
-            "| Opus | `gpt-5.6-sol` → `gpt-6-sol` | `xhigh` |",
-        ):
-            self.assertIn(row, body)
-
-        self.assertNotIn("| Opus | `gpt-5.6` | `xhigh` |", body)
-        self.assertNotIn("gpt-5.6-terra", body)
+        self.assertIn("config/models.yml", body)
+        self.assertNotIn("gpt-5.6", body)
+        self.assertNotIn("| Haiku |", body)
+        self.assertNotIn("| Sonnet |", body)
+        self.assertNotIn("| Opus |", body)
 
         self.assertIn("before creating a worktree or posting GitLab content", body)
         self.assertIn("select the first available candidate", body)
@@ -215,8 +211,9 @@ class CodexCompatibilityTests(unittest.TestCase):
 
         self.assertIn("follow-up evaluator buckets form one logical parallel stage", body)
         self.assertIn("follow-up verdict writes remain serial", body)
-        self.assertIn("agents/classify-mr-discussions.md", body)
-        self.assertIn("agents/thread-evaluator.md", body)
+        models_yml = read_text("config/models.yml")
+        self.assertIn("classify-mr-discussions:", models_yml)
+        self.assertIn("thread-evaluator:", models_yml)
 
     def test_legacy_config_is_copied_once_without_modifying_source(self) -> None:
         block = bash_block_after(
@@ -359,7 +356,7 @@ class CodexCompatibilityTests(unittest.TestCase):
 
         orchestrator = read_text("commands/sissy-squad.md")
         standards = read_text("rules/code-review-standards.md")
-        codex_adapter = read_text(".codex-plugin/runtime-adapter.md")
+        models_yml = read_text("config/models.yml")
 
         self.assertIn("PICKER_UNAVAILABLE", orchestrator)
         self.assertIn("@agents/cwv.md", orchestrator)
@@ -373,7 +370,7 @@ class CodexCompatibilityTests(unittest.TestCase):
                 self.assertTrue((ROOT / avatar_rel).is_file(), f"missing avatar: {avatar_rel}")
                 self.assertIn(f"@{agent_rel}", orchestrator)
                 self.assertIn(display_name, standards)
-                self.assertIn(agent_rel, codex_adapter)
+                self.assertIn(f"  {key}:", models_yml)
 
     def test_all_release_versions_match(self) -> None:
         paths = (

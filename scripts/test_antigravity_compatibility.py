@@ -52,6 +52,7 @@ class AntigravityCompatibilityTests(unittest.TestCase):
         expected = {
             "antigravity-plugin/canonical/agents": "agents",
             "antigravity-plugin/canonical/commands": "commands",
+            "antigravity-plugin/canonical/config": "config",
             "antigravity-plugin/canonical/rules": "rules",
             "antigravity-plugin/canonical/scripts": "scripts",
             "antigravity-plugin/canonical/package.json": "package.json",

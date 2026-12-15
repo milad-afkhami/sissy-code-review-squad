@@ -40,10 +40,7 @@ Translate `@agents/<name>.md` and Claude `Task` / `TaskOutput` calls to Antigrav
 
 - `TypeName`: `"self"` (gives the subagent full access to `read_file`, `run_command`, and `call_mcp_tool`).
 - `Role`: short descriptive title (e.g., `"MR Metadata Parser"`, `"Security Reviewer"`, `"Thread Evaluator"`).
-- `Model`: resolve from the canonical tier table in `config/models.yml` (matching each agent's `model` frontmatter):
-  - `haiku` (`low`) → `"flash"`
-  - `sonnet` (`mid`, or unspecified) → `"inherit"`
-  - `opus` (`high`) → `"pro"`
+- `Model`: read `{canonical_root}/config/models.yml` once at the start of the run, look up the agent's tier under `agents.<name>` (`low` / `mid` / `high`, defaulting to `mid` if unlisted), and pass `tiers.<tier>.antigravity` to `invoke_subagent`.
 - `Prompt`:
   1. Tell the subagent to read its canonical agent file completely via `read_file` using the absolute path `{canonical_root}/agents/<name>.md`, and follow it verbatim. Do not preload or summarize the agent file in the orchestrator.
   2. For `sissy-squad` review agents, tell each subagent to read `{canonical_root}/rules/code-review-standards.md` completely via `read_file` instead of copy-pasting the full standards text into every prompt, and pass the canonical MR Context, Project Root worktree path, Diff Refs, Architecture Context, and Changed Files / diff path.

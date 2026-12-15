@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests ensuring config/models.yml, agents/*.md, and all runtime adapters stay in sync."""
+"""Contract tests ensuring config/models.yml is the single source of truth for model tiers."""
 
 from __future__ import annotations
 
@@ -18,33 +18,78 @@ def _parse_agent_model(agent_path: Path) -> str:
     return match.group(1)
 
 
-class ModelTierConsistencyTests(unittest.TestCase):
-    def test_every_agent_frontmatter_maps_to_a_canonical_tier_in_models_yml(self) -> None:
-        models_yml = (ROOT / "config" / "models.yml").read_text(encoding="utf-8")
-        defined_claude_tiers = set(re.findall(r"(?m)^\s+claude:\s*(\S+)\s*$", models_yml))
-        self.assertEqual({"haiku", "sonnet", "opus"}, defined_claude_tiers)
+def _parse_models_yml(text: str) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
+    """Minimal deterministic parser for config/models.yml (stdlib-only)."""
+    tiers: dict[str, dict[str, str]] = {}
+    agents: dict[str, str] = {}
+    section: str | None = None
+    current_tier: str | None = None
+    in_codex = False
 
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", 1)[0].rstrip()
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        stripped = line.strip()
+
+        if indent == 0 and stripped.endswith(":"):
+            section = stripped[:-1]
+            current_tier = None
+            in_codex = False
+            continue
+
+        if section == "tiers":
+            if indent == 2 and stripped.endswith(":"):
+                current_tier = stripped[:-1]
+                tiers[current_tier] = {}
+                in_codex = False
+            elif indent == 4 and current_tier:
+                if stripped == "codex:":
+                    in_codex = True
+                else:
+                    in_codex = False
+                    k, v = [p.strip() for p in stripped.split(":", 1)]
+                    tiers[current_tier][k] = v
+            elif indent == 6 and current_tier and in_codex:
+                k, v = [p.strip() for p in stripped.split(":", 1)]
+                tiers[current_tier][f"codex.{k}"] = v
+        elif section == "agents" and indent == 2:
+            k, v = [p.strip() for p in stripped.split(":", 1)]
+            agents[k] = v
+
+    return tiers, agents
+
+
+class ModelTierConsistencyTests(unittest.TestCase):
+    def test_models_yml_defines_clean_low_mid_high_tiers_and_matches_all_agents(self) -> None:
+        text = (ROOT / "config" / "models.yml").read_text(encoding="utf-8")
+        tiers, agents = _parse_models_yml(text)
+
+        self.assertEqual({"low", "mid", "high"}, set(tiers.keys()))
+        self.assertEqual("gpt-6-luna", tiers["low"]["codex.model"])
+        self.assertEqual("medium", tiers["low"]["codex.reasoning_effort"])
+        self.assertEqual("gpt-6-sol", tiers["mid"]["codex.model"])
+        self.assertEqual("medium", tiers["mid"]["codex.reasoning_effort"])
+        self.assertEqual("gpt-6-sol", tiers["high"]["codex.model"])
+        self.assertEqual("high", tiers["high"]["codex.reasoning_effort"])
+        self.assertNotIn("gpt-5.6", text)
+
+        # Antigravity invoke_subagent only accepts these 4 enum values
+        valid_agy = {"flash_lite", "flash", "inherit", "pro"}
+        for tier_name, cfg in tiers.items():
+            self.assertIn(cfg["antigravity"], valid_agy, f"invalid antigravity enum for {tier_name}")
+
+        # Every agent file must be listed in config/models.yml and its Claude frontmatter must match its tier
         agent_files = sorted((ROOT / "agents").glob("*.md"))
-        self.assertGreater(len(agent_files), 0)
+        self.assertEqual({p.stem for p in agent_files}, set(agents.keys()))
         for path in agent_files:
             with self.subTest(agent=path.name):
-                self.assertIn(_parse_agent_model(path), defined_claude_tiers)
+                tier = agents[path.stem]
+                self.assertIn(tier, tiers)
+                self.assertEqual(tiers[tier]["claude"], _parse_agent_model(path))
 
-    def test_codex_adapter_agent_table_matches_canonical_agents_exactly(self) -> None:
-        codex_adapter = (ROOT / ".codex-plugin" / "runtime-adapter.md").read_text(encoding="utf-8")
-        rows = dict(
-            re.findall(
-                r"(?m)^\|\s*`(agents/[^`]+\.md)`\s*\|\s*(Haiku|Sonnet|Opus)\s*\|$",
-                codex_adapter,
-            )
-        )
-        expected = {
-            f"agents/{p.name}": _parse_agent_model(p).capitalize()
-            for p in sorted((ROOT / "agents").glob("*.md"))
-        }
-        self.assertEqual(expected, rows)
-
-    def test_adapters_reference_models_yml_and_no_deleted_fetcher_agents_remain(self) -> None:
+    def test_adapters_delegate_to_models_yml_without_duplicating_tables_or_deleted_agents(self) -> None:
         self.assertFalse((ROOT / "agents" / "parse-mr-metadata.md").exists())
         self.assertFalse((ROOT / "agents" / "fetch-mr-diffs.md").exists())
 
@@ -57,6 +102,12 @@ class ModelTierConsistencyTests(unittest.TestCase):
                 self.assertIn("config/models.yml", body)
                 self.assertNotIn("parse-mr-metadata", body)
                 self.assertNotIn("fetch-mr-diffs", body)
+                self.assertNotIn("`haiku`", body)
+                self.assertNotIn("`sonnet`", body)
+                self.assertNotIn("`opus`", body)
+                self.assertNotIn("| Haiku |", body)
+                self.assertNotIn("| Sonnet |", body)
+                self.assertNotIn("| Opus |", body)
 
 
 if __name__ == "__main__":
