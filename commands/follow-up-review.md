@@ -38,49 +38,32 @@ continue to require the ordinary source-based evaluation.
 
 ## Instructions
 
-### Step 1: Parse MR Metadata
+### Step 1 & 2: Fetch MR Metadata, Discussions, and Classify Threads
 
-**Spawn the MR Metadata Parser Agent** to extract project info and MR IID from the URL.
-
-Read and execute the parser agent instructions from `@agents/parse-mr-metadata.md` with the MR URL as input: `{$ARGUMENTS}`
-
-**Wait for the Parser Agent to complete** and parse its JSON output to get:
-
-- `project_id`
-- `mr_iid`
-- `project_path`
-
-### Step 2: Fetch and Classify Discussions
-
-First, resolve the plugin root so it can be passed to the classifier as a
-literal absolute path (the classifier's helper script lives under it, and
-`${CLAUDE_PLUGIN_ROOT}` is not guaranteed to be set inside a spawned subagent's
-shell — resolving it here, where it is available, removes that dependency):
+First, run the bundled fetcher script to parse the MR URL, fetch MR metadata (`source_branch`, `description`, `diff_refs`, `author.username`), paginate all MR discussions, and run `classify_discussions.py prep`:
 
 ```bash
-echo "PLUGIN_ROOT=${CLAUDE_PLUGIN_ROOT}"
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fetch_mr.py" fetch-followup --mr-url "$ARGUMENTS"
 ```
 
-Store the printed path as `{plugin_root}`.
+Parse the JSON printed to stdout to get:
+- `run_dir`, `repo_dir`, `mr_meta_path`, `worksheet_path`
+- `project_id`, `mr_iid`, `project_path`, `title`, `author`, `source_branch`, `target_branch`, `description`, `diff_refs`
+- `total_unresolved`, `untouched_count`, `to_classify_count`
 
-Spawn the Discussion Classifier Agent:
+- If `to_classify_count == 0`, skip classification, skip worktree creation, and jump directly to Step 7 (post summary) with `addressed_count = 0`, `disagreement_count = 0`, and `untouched_count = {untouched_count}`.
+- If `to_classify_count > 0`, spawn `@agents/classify-mr-discussions.md` with:
+  - `project_id`, `mr_iid`
+  - `plugin_root`: resolved `${CLAUDE_PLUGIN_ROOT}`
+  - `run_dir`: `{run_dir}`
+  - `worksheet_path`: `{worksheet_path}`
 
-Read and execute the classifier agent instructions from `@agents/classify-mr-discussions.md` with:
-- `project_id`: from Step 1
-- `mr_iid`: from Step 1
-- `plugin_root`: `{plugin_root}` from the command above
+Wait for the classifier to complete. It writes `{run_dir}/classification.json`, runs `classify_discussions.py assemble` (persisting `{run_dir}/result.json`), and returns a compact summary JSON:
+- `result_path` (`{run_dir}/result.json`)
+- `total_unresolved`, `addressed_count`, `disagreement_count`, `untouched_count`, and optional `warnings`
 
-Wait for the agent to complete. Parse its JSON output to get:
-- `addressed`: array of addressed threads with full note data and file positions
-- `disagreements`: array of `{discussion_id, new_path, reason}` for threads where the developer pushed back
-- `total_unresolved`, `addressed_count`, `disagreement_count`, `untouched_count`
+**Consistency guardrail (do this before proceeding):** verify:
 
-**Consistency guardrail (do this before proceeding):** the classifier decides
-`untouched` mechanically (a thread with a developer reply can never be
-`untouched`), so the counts must reconcile. Verify:
-
-- `addressed_count == len(addressed)`
-- `disagreement_count == len(disagreements)`
 - `addressed_count + disagreement_count + untouched_count == total_unresolved`
 
 If any check fails, or the output contains a `warnings` array, **do not silently
@@ -89,39 +72,27 @@ entries) so the run is auditable, then continue with the numbers as returned.
 
 If `addressed_count == 0` **and** `disagreement_count == 0`, skip directly to Step 7 (post summary). **No worktree is created and no cleanup is needed** in that case. If either count is > 0, continue.
 
-### Step 3: Fetch MR Data
+### Step 3: Resolve MR Branch & Changed Files
 
-**Only proceed with Steps 3–6 if `{addressed_count} > 0` OR `{disagreement_count} > 0`.**
-
-Spawn the MR Diff Fetcher Agent:
-
-Read and execute the fetcher agent instructions from `@agents/fetch-mr-diffs.md` with:
-- `project_id`: from Step 1
-- `mr_iid`: from Step 1
-- `file_filter`: array of unique `new_path` values from **both** the `addressed` and `disagreements` threads classified in Step 2 (union; exclude nulls)
-
-Wait for the agent to complete. Parse its JSON output to get:
-- `source_branch`: the MR's source branch (needed to provision the worktree)
-- `description`: MR description (for discovery context)
-- `changed_files`: array of `{new_path}` — the file paths referenced by addressed or disagreed threads
+`source_branch`, `description`, and `diff_refs` are already available from `{run_dir}/mr_meta.json` (fetched in Step 1 & 2).
 
 ### Step 3b: Provision the Isolated Worktree
 
 Create a detached worktree mirroring the MR's `source_branch`, re-fetched so it
 holds the developer's latest pushed code. This never touches your working tree.
-Substitute `{source_branch}` with the value from Step 3:
+Substitute `{repo_dir}` and `{source_branch}` with the values from Step 1 & 2:
 
 ```bash
 # Reclaim registry entries whose worktree directory is already gone (e.g. cleared
 # on reboot). This only removes dead entries — never a live worktree — so
 # concurrent reviews on the same repo don't disturb each other.
-git worktree prune
+git -C "{repo_dir}" worktree prune
 
-git fetch origin || { echo "FETCH_FAILED"; exit 1; }
-git rev-parse --verify --quiet "origin/{source_branch}" >/dev/null || { echo "BRANCH_MISSING"; exit 1; }
+git -C "{repo_dir}" fetch origin || { echo "FETCH_FAILED"; exit 1; }
+git -C "{repo_dir}" rev-parse --verify --quiet "origin/{source_branch}" >/dev/null || { echo "BRANCH_MISSING"; exit 1; }
 
 WORKTREE_PATH=$(mktemp -u --tmpdir "sissy-review-wt-XXXXXX")
-git worktree add --detach "$WORKTREE_PATH" "origin/{source_branch}" || { echo "WORKTREE_FAILED"; exit 1; }
+git -C "{repo_dir}" worktree add --detach "$WORKTREE_PATH" "origin/{source_branch}" || { echo "WORKTREE_FAILED"; exit 1; }
 echo "WORKTREE_PATH=$WORKTREE_PATH"
 ```
 
@@ -144,52 +115,29 @@ Read and execute the discovery agent instructions from `@agents/discovery.md` wi
 
 **Wait for the Discovery Agent to complete** and store its output as `{architecture_context}`.
 
-### Step 5: Spawn Thread Evaluator Agents (Parallel, Batched by File)
+### Step 5: Spawn Thread Evaluator Agents (Parallel, Batched from Disk)
 
-**Group addressed and disagreement threads by file before spawning agents.**
+Build balanced evaluator batches directly from `{result_path}` (`{run_dir}/result.json`):
 
-Build a map of buckets keyed by `new_path` (use the string `"__general__"` for threads where `new_path` is null):
-
-```
-buckets = {}
-for each thread in addressed:
-  key = thread.new_path ?? "__general__"
-  buckets[key].push({ ...thread, kind: "addressed" })
-for each thread in disagreements:
-  key = thread.new_path ?? "__general__"
-  buckets[key].push({ ...thread, kind: "disagreement" })
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/batch_followup.py" \
+  --result "{result_path}" \
+  --project-root "{worktree_path}"
 ```
 
-Launch **one Thread Evaluator Agent per bucket**, all in a single message with multiple Task tool calls (parallel execution). Each agent handles all threads for one file (or all general comments) in a single pass.
+`batch_followup.py` reconciles counts, reads complete note bodies from `{result_path}`, keeps all threads for any single file together, isolates large or disagreement-heavy files, and packs small single-thread files into `{run_dir}/batch-NN.json` files. It prints a manifest JSON with `batches` (`[{batch_id, path, file_count, thread_count, files, discussion_ids}]`) and `unique_files` (also usable for Step 4 Discovery if needed).
+
+Launch **one Thread Evaluator Agent per batch**, all in a single message with multiple Task tool calls (parallel execution). Each agent reads its `batch-NN.json` file, reads each referenced file in `files[]` once from `{worktree_path}`, and returns one flat JSON array of verdicts covering every `discussion_id` in the batch.
 
 Each agent prompt should include:
 
 ```
-## File Under Review
+## Batch Under Review
 
 **Project Root:** {worktree_path from Step 3b}
-**File Path:** {bucket_key or "General comment (no file)" if bucket_key == "__general__"}
+**Batch File:** {batch.path}
 
-## Threads to Evaluate
-
-{For each thread in this bucket:}
----
-
-**Discussion ID:** {thread.id}
-**Original Line:** {thread.new_line or "N/A" if null}
-**Kind:** {thread.kind}
-
-### Original Review Thread
-
-{For each note in thread.notes (where system == false):}
-**[{note.author}]:**
-{note.body}
-
----
-
-{End for each note}
-
-{End for each thread}
+Read `{batch.path}` completely. For each entry in `files[]`, read `{Project Root}/{file_path}` once (or fall back to the thread notes for `"General comment (no file)"` / deleted files) and evaluate every thread in that entry.
 
 ---
 
@@ -201,6 +149,8 @@ Each agent prompt should include:
 
 {Content from @agents/thread-evaluator.md}
 ```
+
+Before Step 6, verify that every expected `discussion_id` listed in `batches_manifest.json` has a verdict in the flattened results.
 
 **Task Tool Parameters for ALL thread evaluator agents:**
 
@@ -361,8 +311,8 @@ If a worktree was provisioned in Step 3b (i.e. `addressed_count > 0` OR `disagre
 Substitute `{worktree_path}` with the path captured in Step 3b:
 
 ```bash
-git worktree remove --force "{worktree_path}" 2>/dev/null
-git worktree prune
+git -C "{repo_dir}" worktree remove --force "{worktree_path}" 2>/dev/null
+git -C "{repo_dir}" worktree prune
 ```
 
 Run this even if earlier steps reported issues, so no worktree is left behind. If
@@ -370,20 +320,16 @@ Run this even if earlier steps reported issues, so no worktree is left behind. I
 
 ## Pipeline Overview
 
-1. **PARSE MR METADATA** → Task(parse-mr-metadata)
-   - Output: `{project_id, mr_iid, project_path}` JSON
+1. **FETCH METADATA, DISCUSSIONS & PREP** → `fetch_mr.py fetch-followup`
+   - Fetches MR metadata (`source_branch`, `description`, `diff_refs`), paginates discussions, and runs `classify_discussions.py prep`
+   - If `to_classify_count == 0` → skip directly to summary (no subagents, no worktree)
 
-2. **FETCH DISCUSSIONS + CLASSIFY THREADS** → Task(classify-mr-discussions)
-   - Fetches, paginates, filters, splits `untouched` mechanically, and classifies
-     the has-reply threads (`addressed` vs `disagreement`) via judgment
-   - Output: `{addressed, disagreements, total_unresolved, addressed_count, disagreement_count, untouched_count}` JSON
-   - Guardrail: counts must reconcile against `total_unresolved` (see Step 2)
+2. **CLASSIFY THREADS** → Task(classify-mr-discussions)
+   - Classifies `worksheet.json`, runs `assemble` → persists `{run_dir}/result.json`
+   - Guardrail: counts must reconcile against `total_unresolved`
    - If 0 addressed AND 0 disagreements → skip to summary (no worktree)
 
-3. **FETCH MR DATA** → Task(fetch-mr-diffs, file_filter)
-   - Output: `{source_branch, description, changed_files}` JSON
-
-3b. **PROVISION WORKTREE** → prune orphans → fetch → `git worktree add --detach origin/<source_branch>` → `{worktree_path}`
+3. **PROVISION WORKTREE** → prune orphans → fetch → `git worktree add --detach origin/<source_branch>` → `{worktree_path}`
 
 4. **ARCHITECTURE DISCOVERY** → Task(discovery, Project Root = worktree)
 

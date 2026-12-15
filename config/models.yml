@@ -1,0 +1,56 @@
+# Single source of truth for agent model tiers across Claude Code, Antigravity, and Codex.
+#
+# Notes:
+# - Claude Code parses `agents/*.md` frontmatter natively and only accepts
+#   `haiku`, `sonnet`, `opus`, or `inherit`, so agent frontmatter uses the
+#   `claude` column below.
+# - Antigravity's `invoke_subagent` tool only accepts the 4 enum values
+#   `flash_lite`, `flash`, `inherit`, `pro` (not UI model names like Neon/Hydrogen).
+#   `mid` uses `inherit` so mid-tier reviewers run on your selected session model
+#   rather than downgrading to `flash` or forcing `pro`.
+
+tiers:
+  low:
+    claude: haiku
+    antigravity: flash
+    codex:
+      model: gpt-6-luna
+      reasoning_effort: medium
+
+  mid:
+    claude: sonnet
+    antigravity: inherit
+    codex:
+      model: gpt-6-sol
+      reasoning_effort: medium
+
+  high:
+    claude: opus
+    antigravity: pro
+    codex:
+      model: gpt-6-sol
+      reasoning_effort: high
+
+agents:
+  classify-mr-discussions: low
+  git: low
+  accessibility: mid
+  api-contracts: mid
+  background-jobs: mid
+  caching: mid
+  code-quality: mid
+  cwv: mid
+  discovery: mid
+  qa: mid
+  react: mid
+  resilience: mid
+  runtime-resources: mid
+  seo: mid
+  styling: mid
+  test-confidence: mid
+  thread-evaluator: mid
+  typescript: mid
+  locks-transactions: high
+  migrations: high
+  queries: high
+  security: high

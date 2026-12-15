@@ -40,10 +40,7 @@ Translate `@agents/<name>.md` and Claude `Task` / `TaskOutput` calls to Antigrav
 
 - `TypeName`: `"self"` (gives the subagent full access to `read_file`, `run_command`, and `call_mcp_tool`).
 - `Role`: short descriptive title (e.g., `"MR Metadata Parser"`, `"Security Reviewer"`, `"Thread Evaluator"`).
-- `Model`: map the canonical agent's `model` frontmatter tier directly (do not maintain a hardcoded per-agent list):
-  - `haiku` → `"flash"` (exception: run `fetch-mr-diffs` on `"inherit"` so 40-character `diff_refs` SHAs and large diffs are preserved verbatim)
-  - `sonnet` (or unspecified) → `"inherit"`
-  - `opus` → `"pro"`
+- `Model`: read `{canonical_root}/config/models.yml` once at the start of the run, look up the agent's tier under `agents.<name>` (`low` / `mid` / `high`, defaulting to `mid` if unlisted), and pass `tiers.<tier>.antigravity` to `invoke_subagent`.
 - `Prompt`:
   1. Tell the subagent to read its canonical agent file completely via `read_file` using the absolute path `{canonical_root}/agents/<name>.md`, and follow it verbatim. Do not preload or summarize the agent file in the orchestrator.
   2. For `sissy-squad` review agents, tell each subagent to read `{canonical_root}/rules/code-review-standards.md` completely via `read_file` instead of copy-pasting the full standards text into every prompt, and pass the canonical MR Context, Project Root worktree path, Diff Refs, Architecture Context, and Changed Files / diff path.
@@ -60,7 +57,7 @@ Translate `@agents/<name>.md` and Claude `Task` / `TaskOutput` calls to Antigrav
 ## Large Tool Outputs and Diffs
 
 - When `run_command` or `call_mcp_tool` truncates output and saves the full payload to a file, read the saved file completely (paging via `read_file` or a small `python3` snippet in `run_command`) — never reconstruct diffs or JSON from a truncated preview.
-- In `sissy-squad`, save the fetched MR diff payload to a run-specific file under `/tmp/sissy-agy-XXXXXX/` and pass its path alongside the changed-file list and `{worktree_path}` so every reviewer reads the full diff and worktree files directly without bloating the orchestrator prompt.
+- In `sissy-squad`, keep the fetched MR diff payload on disk (`{mr_data_path}` / `{mr_diff_path}` under `/tmp/sissy-agy-XXXXXX/`) and pass those paths alongside the changed-file list and `{worktree_path}` so every reviewer reads the full diff and worktree files directly without bloating the orchestrator prompt.
 
 ## Interactive Picker (`zenity` / macOS `osascript`)
 

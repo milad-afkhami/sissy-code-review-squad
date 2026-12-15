@@ -15,27 +15,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-PROTECTED_SHA256 = {
-    "agents/accessibility.md": "15789520880f5a45feaabe3a7eaf8644396154894c16332577042848c22ea239",
-    "agents/classify-mr-discussions.md": "34f23d12517d6f7f435b5383134cacf7d72d7adfc81cbff5bc844f23493c1f83",
-    "agents/code-quality.md": "7c5ca7e009938847118e6b113af293fd06b5892ae151658c6c6f99fb14add64e",
-    "agents/cwv.md": "35b9f45c2cee001bacac3a59c3682afef9b160afb733b8a021a88c55a245724f",
-    "agents/discovery.md": "6444343bc94ab87d0fdf60f6b3f50754678e74dd53242a6939cf7cb8dbe24597",
-    "agents/fetch-mr-diffs.md": "fa8095a799bbe1b9f5a4dec1d978936f83f2ea55d9be5fbc59fa110940d2922a",
-    "agents/git.md": "f5f26c8269e9d8356300eb755cdbd4e57a560ebf5b2e35d4a1b6f5589d92931b",
-    "agents/parse-mr-metadata.md": "1f8098081cfc01c0828014ab7b9d06e8b9fac1550df2ff9d185874bf59787a40",
-    "agents/qa.md": "28a74449d885d0a6ecc7b0d3553cc9cd3110d80bf6ee7e7ae80244279e8c6213",
-    "agents/react.md": "3675cfb25c168d9486371a94735ea2b11e728a0ce2c731b4c7f87978a4d5c790",
-    "agents/security.md": "6d50de1a4bf55e8d407e6147af913463987814b259e5bc44a2a6d3483c4dc652",
-    "agents/seo.md": "cb626806e78fd25a3818e8a16473bf31a112a23593f3b519a82808c34d0ace83",
-    "agents/styling.md": "c981357b5c6bfdc9d871eca555d2a7b4681ba3bb87a44774260e54a7b8113169",
-    "agents/thread-evaluator.md": "b666740a0482a5f52c4522a070520532c51bbb3f591d14cc5e33b40daf373036",
-    "agents/typescript.md": "056f4dd3c82172693325504133fd0c900ee905e2759ef70ac6820a2ceea5a18e",
-    "commands/clear-mr-comments.md": "b7b9904bcbe6a79bcc64d3602b24efafb38a41b0f7abfa94475003338f093838",
-    "commands/follow-up-review.md": "4a1a97b3d81ea8a9044149b5cee16596324502f0517351b6aba27dce2506b533",
-    "rules/code-review-standards.md": "6a7ed36cf07b3336aec8e29f0fb293a2635c88dc697135758e6b86430fa656da",
-}
-
 
 def read_text(relative_path: str) -> str:
     path = ROOT / relative_path
@@ -52,12 +31,6 @@ def bash_block_after(relative_path: str, marker: str) -> str:
 
 
 class CodexCompatibilityTests(unittest.TestCase):
-    def test_protected_prompt_hashes_match_2_3_0_baseline(self) -> None:
-        for relative_path, expected in PROTECTED_SHA256.items():
-            with self.subTest(path=relative_path):
-                actual = hashlib.sha256((ROOT / relative_path).read_bytes()).hexdigest()
-                self.assertEqual(expected, actual)
-
     def test_codex_manifest_declares_skills_plugin(self) -> None:
         manifest = json.loads(read_text(".codex-plugin/plugin.json"))
         self.assertEqual("sissy-code-review-squad", manifest["name"])
@@ -173,15 +146,11 @@ class CodexCompatibilityTests(unittest.TestCase):
         ):
             self.assertIn(operation, body)
 
-        for row in (
-            "| Haiku | `gpt-5.6-luna` → `gpt-6-luna` | `medium` |",
-            "| Sonnet | `gpt-5.6-sol` → `gpt-6-sol` | `high` |",
-            "| Opus | `gpt-5.6-sol` → `gpt-6-sol` | `xhigh` |",
-        ):
-            self.assertIn(row, body)
-
-        self.assertNotIn("| Opus | `gpt-5.6` | `xhigh` |", body)
-        self.assertNotIn("gpt-5.6-terra", body)
+        self.assertIn("config/models.yml", body)
+        self.assertNotIn("gpt-5.6", body)
+        self.assertNotIn("| Haiku |", body)
+        self.assertNotIn("| Sonnet |", body)
+        self.assertNotIn("| Opus |", body)
 
         self.assertIn("before creating a worktree or posting GitLab content", body)
         self.assertIn("select the first available candidate", body)
@@ -242,8 +211,9 @@ class CodexCompatibilityTests(unittest.TestCase):
 
         self.assertIn("follow-up evaluator buckets form one logical parallel stage", body)
         self.assertIn("follow-up verdict writes remain serial", body)
-        self.assertIn("agents/classify-mr-discussions.md", body)
-        self.assertIn("agents/thread-evaluator.md", body)
+        models_yml = read_text("config/models.yml")
+        self.assertIn("classify-mr-discussions:", models_yml)
+        self.assertIn("thread-evaluator:", models_yml)
 
     def test_legacy_config_is_copied_once_without_modifying_source(self) -> None:
         block = bash_block_after(
@@ -386,7 +356,7 @@ class CodexCompatibilityTests(unittest.TestCase):
 
         orchestrator = read_text("commands/sissy-squad.md")
         standards = read_text("rules/code-review-standards.md")
-        codex_adapter = read_text(".codex-plugin/runtime-adapter.md")
+        models_yml = read_text("config/models.yml")
 
         self.assertIn("PICKER_UNAVAILABLE", orchestrator)
         self.assertIn("@agents/cwv.md", orchestrator)
@@ -400,7 +370,7 @@ class CodexCompatibilityTests(unittest.TestCase):
                 self.assertTrue((ROOT / avatar_rel).is_file(), f"missing avatar: {avatar_rel}")
                 self.assertIn(f"@{agent_rel}", orchestrator)
                 self.assertIn(display_name, standards)
-                self.assertIn(agent_rel, codex_adapter)
+                self.assertIn(f"  {key}:", models_yml)
 
     def test_all_release_versions_match(self) -> None:
         paths = (

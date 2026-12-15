@@ -235,42 +235,7 @@ the missing context explicitly; do not treat a truncated read as a complete one.
 
 ## Model Tiers
 
-Map canonical Claude model tiers to the first available Codex model in each ordered list. All candidates in a row use that row's reasoning effort:
-
-| Claude tier | Ordered Codex models | Reasoning effort |
-| --- | --- | --- |
-| Haiku | `gpt-5.6-luna` → `gpt-6-luna` | `medium` |
-| Sonnet | `gpt-5.6-sol` → `gpt-6-sol` | `high` |
-| Opus | `gpt-5.6-sol` → `gpt-6-sol` | `xhigh` |
-
-Use this filename-to-tier metadata before the child reads its canonical file:
-
-| Canonical agent file | Tier |
-| --- | --- |
-| `agents/parse-mr-metadata.md` | Haiku |
-| `agents/fetch-mr-diffs.md` | Haiku |
-| `agents/security.md` | Opus |
-| `agents/migrations.md` | Opus |
-| `agents/queries.md` | Opus |
-| `agents/locks-transactions.md` | Opus |
-| `agents/accessibility.md` | Sonnet |
-| `agents/api-contracts.md` | Sonnet |
-| `agents/background-jobs.md` | Sonnet |
-| `agents/caching.md` | Sonnet |
-| `agents/classify-mr-discussions.md` | Sonnet |
-| `agents/code-quality.md` | Sonnet |
-| `agents/cwv.md` | Sonnet |
-| `agents/discovery.md` | Sonnet |
-| `agents/git.md` | Sonnet |
-| `agents/qa.md` | Sonnet |
-| `agents/react.md` | Sonnet |
-| `agents/resilience.md` | Sonnet |
-| `agents/runtime-resources.md` | Sonnet |
-| `agents/seo.md` | Sonnet |
-| `agents/styling.md` | Sonnet |
-| `agents/test-confidence.md` | Sonnet |
-| `agents/thread-evaluator.md` | Sonnet |
-| `agents/typescript.md` | Sonnet |
+Read `${CLAUDE_PLUGIN_ROOT}/config/models.yml` once during preflight. For each subagent, look up its canonical tier (`low`, `mid`, or `high`) under `agents.<name>` (defaulting to `mid` if unlisted), and spawn it with `tiers.<tier>.codex.model` and `tiers.<tier>.codex.reasoning_effort`. Do not maintain a duplicate model table here.
 
 ## GitLab Calls
 

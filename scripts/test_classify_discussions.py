@@ -109,48 +109,114 @@ def _run_assemble(filtered, classification):
         return json.loads(out)
 
 
-def test_disagreement_carries_notes_and_position():
-    filtered = [
-        {"discussion_id": "d1", "new_path": "src/a.css", "new_line": 12,
-         "notes": [{"author": "milad", "body": "This causes reflow."},
-                   {"author": "dev", "body": "Intentional; scrollbar breaks otherwise."}],
-         "has_reply": True},
-    ]
-    classification = {"d1": {"bucket": "disagreement", "reason": "declined; scrollbar"}}
-    result = _run_assemble(filtered, classification)
+class AssembleAndFilterTests(unittest.TestCase):
+    def test_disagreement_carries_notes_and_position(self):
+        filtered = [
+            {"discussion_id": "d1", "new_path": "src/a.css", "new_line": 12,
+             "notes": [{"author": "milad", "body": "This causes reflow."},
+                       {"author": "dev", "body": "Intentional; scrollbar breaks otherwise."}],
+             "has_reply": True},
+        ]
+        classification = {"d1": {"bucket": "disagreement", "reason": "declined; scrollbar"}}
+        result = _run_assemble(filtered, classification)
 
-    assert result["disagreement_count"] == 1
-    dis = result["disagreements"][0]
-    assert dis["discussion_id"] == "d1"
-    assert dis["new_path"] == "src/a.css"
-    assert dis["new_line"] == 12                      # NEW: position preserved
-    assert dis["reason"] == "declined; scrollbar"     # existing field kept
-    assert dis["notes"] == filtered[0]["notes"]        # NEW: full notes preserved
+        self.assertEqual(1, result["disagreement_count"])
+        dis = result["disagreements"][0]
+        self.assertEqual("d1", dis["discussion_id"])
+        self.assertEqual("src/a.css", dis["new_path"])
+        self.assertEqual(12, dis["new_line"])
+        self.assertEqual("declined; scrollbar", dis["reason"])
+        self.assertEqual(filtered[0]["notes"], dis["notes"])
 
+    def test_counts_reconcile_across_all_buckets(self):
+        filtered = [
+            {"discussion_id": "a1", "new_path": "src/x.tsx", "new_line": 3,
+             "notes": [{"author": "milad", "body": "n+1"}, {"author": "dev", "body": "fixed"}],
+             "has_reply": True},
+            {"discussion_id": "d1", "new_path": "src/y.tsx", "new_line": 9,
+             "notes": [{"author": "milad", "body": "unsafe"}, {"author": "dev", "body": "no, it's fine"}],
+             "has_reply": True},
+            {"discussion_id": "u1", "new_path": "src/z.tsx", "new_line": 1,
+             "notes": [{"author": "milad", "body": "typo"}], "has_reply": False},
+        ]
+        classification = {"a1": {"bucket": "addressed", "reason": ""},
+                          "d1": {"bucket": "disagreement", "reason": "disputes premise"}}
+        result = _run_assemble(filtered, classification)
 
-def test_counts_still_reconcile():
-    filtered = [
-        {"discussion_id": "a1", "new_path": "src/x.tsx", "new_line": 3,
-         "notes": [{"author": "milad", "body": "n+1"}, {"author": "dev", "body": "fixed"}],
-         "has_reply": True},
-        {"discussion_id": "d1", "new_path": "src/y.tsx", "new_line": 9,
-         "notes": [{"author": "milad", "body": "unsafe"}, {"author": "dev", "body": "no, it's fine"}],
-         "has_reply": True},
-        {"discussion_id": "u1", "new_path": "src/z.tsx", "new_line": 1,
-         "notes": [{"author": "milad", "body": "typo"}], "has_reply": False},
-    ]
-    classification = {"a1": {"bucket": "addressed", "reason": ""},
-                      "d1": {"bucket": "disagreement", "reason": "disputes premise"}}
-    result = _run_assemble(filtered, classification)
+        self.assertEqual(1, result["addressed_count"])
+        self.assertEqual(1, result["disagreement_count"])
+        self.assertEqual(1, result["untouched_count"])
+        self.assertEqual(3, result["total_unresolved"])
 
-    assert result["addressed_count"] == 1
-    assert result["disagreement_count"] == 1
-    assert result["untouched_count"] == 1
-    assert (result["addressed_count"] + result["disagreement_count"]
-            + result["untouched_count"] == result["total_unresolved"] == 3)
+    def test_missing_or_invalid_classification_defaults_to_addressed_with_warning(self):
+        filtered = [
+            {"discussion_id": "m1", "new_path": "a.py", "new_line": 5,
+             "notes": [{"author": "rev", "body": "fix"}, {"author": "dev", "body": "done"}],
+             "has_reply": True},
+            {"discussion_id": "bad1", "new_path": "b.py", "new_line": 8,
+             "notes": [{"author": "rev", "body": "fix"}, {"author": "dev", "body": "done"}],
+             "has_reply": True},
+        ]
+        result = _run_assemble(filtered, {"bad1": {"bucket": "unknown_bucket"}})
+
+        self.assertEqual(2, result["addressed_count"])
+        self.assertEqual(0, result["disagreement_count"])
+        self.assertEqual(2, result["total_unresolved"])
+        self.assertIn("warnings", result)
+        self.assertEqual(2, len(result["warnings"]))
+
+    def test_prep_excludes_individual_resolved_unresolvable_and_system_discussions(self):
+        discussions = [
+            # Valid unresolved threaded discussion -> kept
+            {"id": "keep", "individual_note": False, "notes": [
+                {"author": {"username": "rev"}, "body": "real concern",
+                 "resolvable": True, "resolved": False, "system": False}
+            ]},
+            # Individual note -> excluded
+            {"id": "indiv", "individual_note": True, "notes": [
+                {"author": {"username": "rev"}, "body": "summary",
+                 "resolvable": True, "resolved": False, "system": False}
+            ]},
+            # Already resolved -> excluded
+            {"id": "resolved", "individual_note": False, "notes": [
+                {"author": {"username": "rev"}, "body": "old",
+                 "resolvable": True, "resolved": True, "system": False}
+            ]},
+            # Not resolvable -> excluded
+            {"id": "unresolvable", "individual_note": False, "notes": [
+                {"author": {"username": "rev"}, "body": "info",
+                 "resolvable": False, "resolved": False, "system": False}
+            ]},
+            # System note -> excluded
+            {"id": "sys", "individual_note": False, "notes": [
+                {"author": {"username": "rev"}, "body": "assigned",
+                 "resolvable": True, "resolved": False, "system": True}
+            ]},
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            # Wrap in {"items": [...]} to also verify wrapped MCP payload normalization
+            page = os.path.join(d, "page_1.json")
+            with open(page, "w") as fh:
+                json.dump({"items": discussions}, fh)
+            out = subprocess.check_output(
+                [sys.executable, SCRIPT, "prep", page, "--out-dir", d], text=True
+            )
+            parsed = json.loads(out)
+        self.assertEqual(1, parsed["total_unresolved"])
+        self.assertEqual(1, parsed["untouched_count"])
+
+    def test_prep_fails_closed_on_unrecognized_payload_shape(self):
+        with tempfile.TemporaryDirectory() as d:
+            page = os.path.join(d, "bad.json")
+            with open(page, "w") as fh:
+                json.dump({"unexpected_key": 123}, fh)
+            proc = subprocess.run(
+                [sys.executable, SCRIPT, "prep", page, "--out-dir", d],
+                capture_output=True, text=True,
+            )
+        self.assertNotEqual(0, proc.returncode)
+        self.assertIn("Unrecognized discussions payload shape", proc.stderr)
 
 
 if __name__ == "__main__":
-    test_disagreement_carries_notes_and_position()
-    test_counts_still_reconcile()
     unittest.main()

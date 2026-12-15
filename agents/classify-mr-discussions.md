@@ -1,5 +1,5 @@
 ---
-model: sonnet
+model: haiku
 subagent_type: general-purpose
 ---
 
@@ -32,6 +32,13 @@ You will receive:
   empty, fall back to the `${CLAUDE_PLUGIN_ROOT}` environment variable.
 - Optional `run_dir`: absolute private directory supplied by the host. When
   supplied, use it for every page, decision and helper artifact in this run.
+- Optional `worksheet_path`: absolute path to a pre-generated `worksheet.json`
+  produced by `fetch_mr.py fetch-followup`. When both `run_dir` and
+  `worksheet_path` are supplied, skip Steps 1–3, read `worksheet_path`, perform
+  Step 4 (`classification.json`) and Step 5 (`assemble` → `result.json`), and
+  return only the compact summary JSON `{result_path, total_unresolved,
+  addressed_count, disagreement_count, untouched_count, warnings}` instead of
+  re-emitting the full `result.json` body.
 
 ## Task
 
