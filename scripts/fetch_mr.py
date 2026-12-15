@@ -286,6 +286,86 @@ def _git_has_commit(repo_dir: Path, sha: str) -> bool:
     return res.returncode == 0
 
 
+_SKIP_SCAN_DIRS = {
+    ".git",
+    ".worktrees",
+    "worktrees",
+    "node_modules",
+    ".venv",
+    "venv",
+    ".next",
+    "dist",
+    "build",
+    "__pycache__",
+}
+
+
+def _remote_matches_project(remote_url: str, host: str, project_path: str) -> bool:
+    """Return True if a git remote URL points to the same host and project_path."""
+    url = remote_url.strip()
+    if not url:
+        return False
+    # Strip trailing .git and slashes
+    url = re.sub(r"\.git/?$", "", url).rstrip("/")
+    # Match SSH (git@host:path or ssh://git@host/path) or HTTPS (https://host/path)
+    m = re.match(
+        r"^(?:https?://(?:[^@/]+@)?|ssh://(?:[^@/]+@)?|[^@/\s]+@)(?P<host>[^:/]+)(?::\d+)?[:/](?P<path>.+)$",
+        url,
+        re.I,
+    )
+    if not m:
+        return False
+    return (
+        m.group("host").lower() == host.lower()
+        and m.group("path").strip("/").lower() == project_path.strip("/").lower()
+    )
+
+
+def _git_origin_url(repo_dir: Path) -> str:
+    res = _git(repo_dir, "remote", "get-url", "origin", check=False)
+    if res.returncode != 0:
+        return ""
+    return res.stdout.decode("utf-8", errors="replace").strip()
+
+
+def resolve_repo_dir(start_dir: Path, host: str, project_path: str, *, max_depth: int = 3) -> Path:
+    """Resolve the local git repository matching (host, project_path).
+
+    - If start_dir is itself a git repo matching origin (or has no origin remote,
+      e.g. a local test repo), return its toplevel.
+    - Otherwise, scan child directories under start_dir (up to max_depth, skipping
+      .worktrees/node_modules/etc.) for a git repo whose origin matches (host, project_path).
+    """
+    start_dir = start_dir.resolve()
+    top = _git(start_dir, "rev-parse", "--show-toplevel", check=False)
+    if top.returncode == 0:
+        top_path = Path(top.stdout.decode("utf-8", errors="surrogateescape").strip())
+        origin = _git_origin_url(top_path)
+        if not origin or _remote_matches_project(origin, host, project_path):
+            return top_path
+
+    # Scan child directories for a matching repo (e.g. multi-repo workspaces like reval-admin/)
+    base_depth = len(start_dir.parts)
+    for root, dirs, _ in os.walk(start_dir):
+        root_path = Path(root)
+        depth = len(root_path.parts) - base_depth
+        # Prune skipped dirs and enforce max_depth
+        dirs[:] = sorted(d for d in dirs if d not in _SKIP_SCAN_DIRS)
+        if depth > 0 and (root_path / ".git").exists():
+            origin = _git_origin_url(root_path)
+            if _remote_matches_project(origin, host, project_path):
+                return root_path
+            # Don't descend inside a nested git repo
+            dirs[:] = []
+            continue
+        if depth >= max_depth:
+            dirs[:] = []
+
+    raise RuntimeError(
+        f"No local git repository matching {host}/{project_path} found in or under {start_dir}"
+    )
+
+
 def _split_diff_hunks(full_diff: str, changes: list[dict]) -> list[dict]:
     """Attach per-file unified diff text to each name-status change entry."""
     patches = [p for p in re.split(r"(?m)(?=^diff --git )", full_diff) if p]
@@ -461,10 +541,12 @@ def cmd_fetch_review(args: argparse.Namespace) -> dict:
 
     diff_source = "git"
     full_patch = ""
-    repo_dir = Path(args.repo_dir).resolve() if args.repo_dir else Path.cwd()
+    start_dir = Path(args.repo_dir).resolve() if args.repo_dir else Path.cwd()
+    resolved_repo: Path | None = None
     try:
+        resolved_repo = resolve_repo_dir(start_dir, parsed["host"], parsed["project_path"])
         changed_files, full_patch = extract_git_diff(
-            repo_dir, meta, skip_fetch=args.skip_fetch
+            resolved_repo, meta, skip_fetch=args.skip_fetch
         )
     except RuntimeError:
         if not args.allow_api_diff_fallback:
@@ -506,6 +588,7 @@ def cmd_fetch_review(args: argparse.Namespace) -> dict:
 
     return {
         "out_dir": str(out_dir),
+        "repo_dir": str(resolved_repo) if resolved_repo else None,
         "mr_data_path": str(mr_data_path),
         "mr_diff_path": str(mr_diff_path),
         "diff_source": diff_source,
@@ -563,8 +646,16 @@ def cmd_fetch_followup(args: argparse.Namespace) -> dict:
     worksheet_text = json.dumps(prep_result["worksheet"], ensure_ascii=False)
     inline_worksheet = len(prep_result["worksheet"]) <= 15 and len(worksheet_text) <= 12000
 
+    try:
+        resolved_repo: Path | None = resolve_repo_dir(
+            Path.cwd(), parsed["host"], parsed["project_path"]
+        )
+    except RuntimeError:
+        resolved_repo = None
+
     result = {
         "run_dir": str(out_dir),
+        "repo_dir": str(resolved_repo) if resolved_repo else None,
         "mr_meta_path": str(mr_meta_path),
         "worksheet_path": str(worksheet_path),
         "pages_fetched": len(page_paths),

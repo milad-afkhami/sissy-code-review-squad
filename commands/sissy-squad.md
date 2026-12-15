@@ -64,7 +64,7 @@ Parse the JSON printed to stdout to get:
 - `project_id`, `mr_iid`, `project_path`
 - `title`, `author`, `source_branch`, `target_branch`, `description`, `labels`
 - `diff_refs` (`base_sha`, `head_sha`, `start_sha`)
-- `out_dir`, `mr_data_path`, `mr_diff_path`
+- `out_dir`, `repo_dir`, `mr_data_path`, `mr_diff_path`
 - `changed_files_summary`: array of `{new_path, old_path, status, added_lines, deleted_lines}`
 
 The full diff payload is saved to `{mr_data_path}` (JSON) and `{mr_diff_path}` (unified diff) on disk — do not dump the full diff into the orchestrator context.
@@ -237,19 +237,19 @@ Store the enabled set as `{enabled_agents}`.
 ### Step 4: Provision the Isolated Worktree
 
 Create a detached worktree mirroring the MR's `source_branch`. This never touches
-your working tree. Substitute `{source_branch}` with the value from Step 2b:
+your working tree. Substitute `{repo_dir}` and `{source_branch}` with the values from Step 2:
 
 ```bash
 # Reclaim registry entries whose worktree directory is already gone (e.g. cleared
 # on reboot). This only removes dead entries — never a live worktree — so
 # concurrent reviews on the same repo don't disturb each other.
-git worktree prune
+git -C "{repo_dir}" worktree prune
 
-git fetch origin || { echo "FETCH_FAILED"; exit 1; }
-git rev-parse --verify --quiet "origin/{source_branch}" >/dev/null || { echo "BRANCH_MISSING"; exit 1; }
+git -C "{repo_dir}" fetch origin || { echo "FETCH_FAILED"; exit 1; }
+git -C "{repo_dir}" rev-parse --verify --quiet "origin/{source_branch}" >/dev/null || { echo "BRANCH_MISSING"; exit 1; }
 
 WORKTREE_PATH=$(mktemp -u --tmpdir "sissy-review-wt-XXXXXX")
-git worktree add --detach "$WORKTREE_PATH" "origin/{source_branch}" || { echo "WORKTREE_FAILED"; exit 1; }
+git -C "{repo_dir}" worktree add --detach "$WORKTREE_PATH" "origin/{source_branch}" || { echo "WORKTREE_FAILED"; exit 1; }
 echo "WORKTREE_PATH=$WORKTREE_PATH"
 ```
 
@@ -486,8 +486,8 @@ The review is complete — remove the isolated worktree. Substitute `{worktree_p
 with the path captured in Step 4:
 
 ```bash
-git worktree remove --force "{worktree_path}" 2>/dev/null
-git worktree prune
+git -C "{repo_dir}" worktree remove --force "{worktree_path}" 2>/dev/null
+git -C "{repo_dir}" worktree prune
 ```
 
 Run this even if earlier steps (Steps 5–9) reported issues, so no worktree is left behind.

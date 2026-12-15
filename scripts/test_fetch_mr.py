@@ -396,6 +396,42 @@ class ExtractGitDiffAndCommandTests(unittest.TestCase):
             disk_ws = json.loads(Path(out["worksheet_path"]).read_text(encoding="utf-8"))
             self.assertEqual(18, len(disk_ws["worksheet"]))
 
+    def test_resolve_repo_dir_finds_matching_child_repo_and_skips_worktrees(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp) / "reval-admin"
+            workspace.mkdir()
+
+            # Create two child repos + a .worktrees copy that must be skipped
+            host_repo = workspace / "host"
+            host_repo.mkdir()
+            self._init_repo(host_repo)
+            _git(host_repo, "remote", "add", "origin", "git@hamgit.ir:behtarino/front-end/Behtarino/admin/reval/host.git")
+
+            beh_repo = workspace / "behtarino"
+            beh_repo.mkdir()
+            self._init_repo(beh_repo)
+            _git(beh_repo, "remote", "add", "origin", "https://hamgit.ir/behtarino/front-end/Behtarino/admin/reval/behtarino.git")
+
+            wt_copy = workspace / ".worktrees" / "host-copy"
+            wt_copy.mkdir(parents=True)
+            self._init_repo(wt_copy)
+            _git(wt_copy, "remote", "add", "origin", "git@hamgit.ir:behtarino/front-end/Behtarino/admin/reval/host.git")
+
+            # From non-git parent workspace, resolves exact child repo by remote URL (case-insensitive)
+            resolved_host = fetch_mr.resolve_repo_dir(
+                workspace, "hamgit.ir", "behtarino/front-end/behtarino/admin/reval/host"
+            )
+            self.assertEqual(host_repo.resolve(), resolved_host)
+
+            resolved_beh = fetch_mr.resolve_repo_dir(
+                workspace, "hamgit.ir", "behtarino/front-end/Behtarino/admin/reval/behtarino"
+            )
+            self.assertEqual(beh_repo.resolve(), resolved_beh)
+
+            # Fails closed when no child repo matches
+            with self.assertRaises(RuntimeError):
+                fetch_mr.resolve_repo_dir(workspace, "hamgit.ir", "behtarino/nonexistent/repo")
+
 
 if __name__ == "__main__":
     unittest.main()
