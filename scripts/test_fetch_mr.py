@@ -137,6 +137,51 @@ class UrlAndCredentialResolutionTests(unittest.TestCase):
             self.assertEqual("https://env.example/api/v4", api_base)
             self.assertEqual("env-token", token)
 
+    def test_resolve_gitlab_config_reads_grok_cursor_mcp_json_last(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            cursor_cfg = home / ".cursor" / "mcp.json"
+            cursor_cfg.parent.mkdir(parents=True)
+            cursor_cfg.write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            "gitlab-mcp": {
+                                "env": {
+                                    "GITLAB_API_URL": "https://hamgit.ir/api/v4",
+                                    "GITLAB_PERSONAL_ACCESS_TOKEN": "grok-token",
+                                }
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            api_base, token = fetch_mr.resolve_gitlab_config(home_dir=home, environ={})
+            self.assertEqual("https://hamgit.ir/api/v4", api_base)
+            self.assertEqual("grok-token", token)
+
+            agy_cfg = home / ".gemini" / "config" / "mcp_config.json"
+            agy_cfg.parent.mkdir(parents=True)
+            agy_cfg.write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            "gitlab-mcp": {
+                                "env": {
+                                    "GITLAB_API_URL": "https://agy.example",
+                                    "GITLAB_PERSONAL_ACCESS_TOKEN": "agy-token",
+                                }
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            api_base, token = fetch_mr.resolve_gitlab_config(home_dir=home, environ={})
+            self.assertEqual("https://agy.example/api/v4", api_base)
+            self.assertEqual("agy-token", token)
+
     def test_resolve_gitlab_config_fails_closed_without_token(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(RuntimeError) as ctx:

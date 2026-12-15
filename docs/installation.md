@@ -1,7 +1,8 @@
 # Installation Guide
 
-Install Sissy Code Review Squad in Claude Code or Codex CLI. Both runtimes use
-the same canonical review commands, agents, and GitLab comment formats.
+Install Sissy Code Review Squad in Claude Code, Codex CLI, Antigravity, or
+Grok Build. Every runtime uses the same canonical review commands, agents, and
+GitLab comment formats.
 
 ## Prerequisites
 
@@ -9,7 +10,9 @@ Before installing, ensure you have:
 
 1. **One supported runtime**
    - Claude Code CLI 1.0.0 or later, or
-   - Codex CLI with plugin support.
+   - Codex CLI with plugin support, or
+   - Antigravity desktop or CLI, or
+   - Grok Build.
 2. **A GitLab MCP server already configured in that runtime**
    - The plugin does not install or own the server or its credentials.
    - Your GitLab token needs `api` scope to post and resolve review threads.
@@ -76,6 +79,24 @@ The Antigravity plugin exposes all three skills without modifying canonical prom
 
 Ensure `gitlab-mcp` is configured in `~/.gemini/config/mcp_config.json`.
 
+## Grok Build Installation
+
+Install the native Grok Build plugin bundle from `grok-plugin/`. The installer materializes the canonical symlinks and copies the plugin into `~/.cursor/plugins/local/sissy-code-review-squad` (a symlink to a checkout outside that directory is not loaded):
+
+```bash
+python3 scripts/install_grok_plugin.py --replace
+```
+
+Reload Grok Build after installation. The plugin exposes all three skills without modifying canonical prompts:
+
+```text
+/sissy-squad <MR_URL>
+/follow-up-review <MR_URL>
+/clear-mr-comments <MR_URL>
+```
+
+Ensure `gitlab-mcp` is configured in Grok Build MCP settings (`~/.cursor/mcp.json`). The plugin does not install that server or its token.
+
 ## Verify GitLab MCP
 
 The server and credentials stay in the runtime's own configuration. In Codex,
@@ -141,6 +162,12 @@ Codex CLI:
 
 ```text
 $sissy-squad https://gitlab.com/your-org/your-repo/-/merge_requests/123
+```
+
+Grok Build:
+
+```text
+/sissy-squad https://gitlab.com/your-org/your-repo/-/merge_requests/123
 ```
 
 The workflow parses the MR, selects enabled agents, provisions an isolated
