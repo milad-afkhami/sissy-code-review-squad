@@ -37,7 +37,6 @@ agents:
   background-jobs: mid
   caching: mid
   code-quality: mid
-  cwv: mid
   discovery: mid
   qa: mid
   react: mid
@@ -46,9 +45,10 @@ agents:
   seo: mid
   styling: mid
   test-confidence: mid
-  thread-evaluator: mid
   typescript: mid
+  cwv: high
   locks-transactions: high
   migrations: high
   queries: high
   security: high
+  thread-evaluator: high
