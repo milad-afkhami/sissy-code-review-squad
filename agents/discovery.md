@@ -30,10 +30,10 @@ First, **index ALL documentation files** in `{Project Root}` (do not rely on a f
 - Engineering & architecture docs: `docs/**/*.md`, `doc/**/*.md`, `adr/**/*.md`
 - Nested `AGENTS.md`, `CLAUDE.md`, or `README.md` files inside or above the directories touched by the MR diff
 
-Then **generously select and read** every document that could plausibly inform reviewing the changed files — err on the side of reading *more* relevant docs rather than fewer:
-- Always read top-level `AGENTS.md`, `CLAUDE.md`, and any nested `AGENTS.md`/`CLAUDE.md` on the path to changed files.
+Then **generously select and read** every core engineering and architecture document in the repository — err on the side of reading *more* docs rather than fewer, because your output is cached and reused across MRs in this repository:
+- Always read top-level `AGENTS.md`, `CLAUDE.md`, and nested `AGENTS.md`/`CLAUDE.md` files.
 - Follow links and routing tables inside `AGENTS.md` / `SKILL.md` / `README.md` to referenced engineering guides (databases, queries, migrations, caching/Redis, Celery/queues, transactions/locks, observability/logging, security, testing philosophy, API/admin guidelines, component/service guidelines, etc.).
-- Read every doc whose topic overlaps with the changed files' apps, domains, stores, or runtime paths.
+- Summarize **repo-wide** conventions, constraints, and abstractions across all active stacks/domains in the repository — do not narrow the summary to only the current MR's files.
 
 Record which docs you read in the output so reviewers know which standards are active (and can read a specific doc directly from `{Project Root}` if they need deeper detail).
 
