@@ -17,22 +17,22 @@ ROOT = Path(__file__).resolve().parents[1]
 
 PROTECTED_SHA256 = {
     "agents/accessibility.md": "15789520880f5a45feaabe3a7eaf8644396154894c16332577042848c22ea239",
-    "agents/classify-mr-discussions.md": "34f23d12517d6f7f435b5383134cacf7d72d7adfc81cbff5bc844f23493c1f83",
+    "agents/classify-mr-discussions.md": "b61c54cb63044a9d84edb9fb30e3bdcba291698206832e326eb8defbe80b602f",
     "agents/code-quality.md": "7c5ca7e009938847118e6b113af293fd06b5892ae151658c6c6f99fb14add64e",
     "agents/cwv.md": "35b9f45c2cee001bacac3a59c3682afef9b160afb733b8a021a88c55a245724f",
     "agents/discovery.md": "6444343bc94ab87d0fdf60f6b3f50754678e74dd53242a6939cf7cb8dbe24597",
     "agents/fetch-mr-diffs.md": "fa8095a799bbe1b9f5a4dec1d978936f83f2ea55d9be5fbc59fa110940d2922a",
-    "agents/git.md": "f5f26c8269e9d8356300eb755cdbd4e57a560ebf5b2e35d4a1b6f5589d92931b",
+    "agents/git.md": "05085a9378e58a409504ad413aaeaf9be6e0251f9b64597a476738f940b70e65",
     "agents/parse-mr-metadata.md": "1f8098081cfc01c0828014ab7b9d06e8b9fac1550df2ff9d185874bf59787a40",
     "agents/qa.md": "28a74449d885d0a6ecc7b0d3553cc9cd3110d80bf6ee7e7ae80244279e8c6213",
     "agents/react.md": "3675cfb25c168d9486371a94735ea2b11e728a0ce2c731b4c7f87978a4d5c790",
     "agents/security.md": "6d50de1a4bf55e8d407e6147af913463987814b259e5bc44a2a6d3483c4dc652",
     "agents/seo.md": "cb626806e78fd25a3818e8a16473bf31a112a23593f3b519a82808c34d0ace83",
     "agents/styling.md": "c981357b5c6bfdc9d871eca555d2a7b4681ba3bb87a44774260e54a7b8113169",
-    "agents/thread-evaluator.md": "b666740a0482a5f52c4522a070520532c51bbb3f591d14cc5e33b40daf373036",
+    "agents/thread-evaluator.md": "ed89989ba9e5d1230f3b5c918da894e94cbf05bb0e19b2784b43c951d99dc29b",
     "agents/typescript.md": "056f4dd3c82172693325504133fd0c900ee905e2759ef70ac6820a2ceea5a18e",
     "commands/clear-mr-comments.md": "b7b9904bcbe6a79bcc64d3602b24efafb38a41b0f7abfa94475003338f093838",
-    "commands/follow-up-review.md": "4a1a97b3d81ea8a9044149b5cee16596324502f0517351b6aba27dce2506b533",
+    "commands/follow-up-review.md": "696053117d8cde9494f0756dfb92fb28f1bc8effc282b9ae669dec32ead5ef1b",
     "rules/code-review-standards.md": "6a7ed36cf07b3336aec8e29f0fb293a2635c88dc697135758e6b86430fa656da",
 }
 

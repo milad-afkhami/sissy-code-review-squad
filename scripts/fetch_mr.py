@@ -17,6 +17,7 @@ Subcommands:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -81,23 +83,46 @@ def _read_mcp_gitlab_env(config_path: Path) -> dict[str, str]:
     except (OSError, json.JSONDecodeError):
         return {}
     servers = data.get("mcpServers") or {}
-    gitlab = servers.get("gitlab-mcp") or {}
+    gitlab = servers.get("gitlab-mcp") or servers.get("gitlab_mcp") or {}
     env = gitlab.get("env") or {}
     return {str(k): str(v) for k, v in env.items() if v is not None}
 
 
-def resolve_gitlab_config(mr_url: str | None = None) -> tuple[str, str]:
-    """Resolve (api_base, token) from env vars, Antigravity MCP config, or Claude MCP config."""
-    token = os.environ.get("GITLAB_PERSONAL_ACCESS_TOKEN", "").strip()
-    api_url = os.environ.get("GITLAB_API_URL", "").strip()
+def _read_codex_gitlab_env(config_path: Path) -> dict[str, str]:
+    if not config_path.is_file():
+        return {}
+    try:
+        data = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+    servers = data.get("mcp_servers") or {}
+    gitlab = servers.get("gitlab-mcp") or servers.get("gitlab_mcp") or {}
+    env = gitlab.get("env") or {}
+    return {str(k): str(v) for k, v in env.items() if v is not None}
 
-    for config_path in (
-        Path.home() / ".gemini" / "config" / "mcp_config.json",
-        Path.home() / ".claude" / ".mcp.json",
-    ):
+
+def resolve_gitlab_config(
+    mr_url: str | None = None,
+    *,
+    home_dir: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> tuple[str, str]:
+    """Resolve (api_base, token) from env, Antigravity, Codex, or Claude MCP config."""
+    env_map = os.environ if environ is None else environ
+    home = Path.home() if home_dir is None else home_dir
+
+    token = str(env_map.get("GITLAB_PERSONAL_ACCESS_TOKEN", "")).strip()
+    api_url = str(env_map.get("GITLAB_API_URL", "")).strip()
+
+    sources = (
+        (_read_mcp_gitlab_env, home / ".gemini" / "config" / "mcp_config.json"),
+        (_read_codex_gitlab_env, home / ".codex" / "config.toml"),
+        (_read_mcp_gitlab_env, home / ".claude" / ".mcp.json"),
+    )
+    for reader, config_path in sources:
         if token and api_url:
             break
-        env = _read_mcp_gitlab_env(config_path)
+        env = reader(config_path)
         if not token:
             token = env.get("GITLAB_PERSONAL_ACCESS_TOKEN", "").strip()
         if not api_url:
@@ -110,7 +135,7 @@ def resolve_gitlab_config(mr_url: str | None = None) -> tuple[str, str]:
     if not token:
         raise RuntimeError(
             "GITLAB_PERSONAL_ACCESS_TOKEN not found in environment, "
-            "~/.gemini/config/mcp_config.json, or ~/.claude/.mcp.json"
+            "~/.gemini/config/mcp_config.json, ~/.codex/config.toml, or ~/.claude/.mcp.json"
         )
     if not api_url:
         raise RuntimeError("GITLAB_API_URL could not be resolved")

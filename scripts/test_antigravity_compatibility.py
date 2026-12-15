@@ -99,8 +99,6 @@ class AntigravityCompatibilityTests(unittest.TestCase):
             "~/.gemini/config/mcp_config.json",
             "idk-jira",
             "zenity",
-            "fetch_mr.py",
-            "batch_followup.py",
         ):
             self.assertIn(token, body)
 

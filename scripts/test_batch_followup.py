@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/batch_followup.py."""
+"""Confidence-focused tests for scripts/batch_followup.py."""
 
 from __future__ import annotations
 
@@ -26,12 +26,12 @@ def _thread(did: str, path: str | None, body: str = "note") -> dict:
 
 
 class BatchFollowupTests(unittest.TestCase):
-    def test_packs_many_small_files_into_fewer_batches_without_splitting_files(self) -> None:
+    def test_packs_many_small_files_without_splitting_files_or_corrupting_notes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            addressed = [_thread(f"d-{i}", f"src/file_{i}.ts") for i in range(10)]
-            # Add a second thread on file_0 to verify same-file threads stay together
-            addressed.append(_thread("d-0b", "src/file_0.ts"))
+            long_note = "Original review finding with `code` and unicode ✅\n" * 20
+            addressed = [_thread(f"d-{i}", f"src/file_{i}.ts", body=long_note) for i in range(10)]
+            addressed.append(_thread("d-0b", "src/file_0.ts", body="second concern"))
             result = {
                 "addressed": addressed,
                 "disagreements": [],
@@ -47,7 +47,6 @@ class BatchFollowupTests(unittest.TestCase):
                 result_path, root / "batches", project_root="/tmp/wt"
             )
 
-            # 10 files with 11 threads -> packed into 3 batches (max 4 files/batch)
             self.assertEqual(3, manifest["batch_count"])
             self.assertEqual(10, manifest["unique_file_count"])
 
@@ -59,10 +58,11 @@ class BatchFollowupTests(unittest.TestCase):
                     for t in fg["threads"]:
                         seen_ids.append(t["discussion_id"])
                         self.assertEqual("addressed", t["kind"])
+                        if t["discussion_id"] == "d-0":
+                            self.assertEqual(long_note, t["notes"][0]["body"])
             self.assertEqual(11, len(seen_ids))
-            self.assertEqual(len(set(seen_ids)), 11)
+            self.assertEqual(11, len(set(seen_ids)))
 
-            # Verify d-0 and d-0b are in the same batch and same file entry
             batch_for_file0 = [
                 b for b in manifest["batches"] if "src/file_0.ts" in b["files"]
             ]
@@ -93,28 +93,93 @@ class BatchFollowupTests(unittest.TestCase):
             result_path.write_text(json.dumps(result), encoding="utf-8")
 
             manifest = batch_followup.build_batches(result_path, root / "batches")
-            # Big.tsx (6 threads) dedicated, Hot.tsx (3 disagreements) dedicated, SmallA+SmallB packed
             self.assertEqual(3, manifest["batch_count"])
             files_per_batch = [b["files"] for b in manifest["batches"]]
             self.assertIn(["src/Big.tsx"], files_per_batch)
             self.assertIn(["src/Hot.tsx"], files_per_batch)
             self.assertIn(["src/SmallA.tsx", "src/SmallB.tsx"], files_per_batch)
 
-    def test_rejects_count_mismatch(self) -> None:
+    def test_mixed_addressed_disagreement_and_general_comments_preserve_kind_and_grouping(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            bad = {
+            result = {
+                "addressed": [
+                    _thread("addr-1", "src/shared.py"),
+                    _thread("gen-1", None),
+                ],
+                "disagreements": [
+                    _thread("dis-1", "src/shared.py"),
+                ],
+                "total_unresolved": 3,
+                "addressed_count": 2,
+                "disagreement_count": 1,
+                "untouched_count": 0,
+            }
+            result_path = root / "result.json"
+            result_path.write_text(json.dumps(result), encoding="utf-8")
+
+            manifest = batch_followup.build_batches(result_path, root / "batches")
+            self.assertEqual(1, manifest["batch_count"])
+            payload = json.loads(Path(manifest["batches"][0]["path"]).read_text(encoding="utf-8"))
+            by_file = {fg["file_path"]: fg for fg in payload["files"]}
+
+            # Same file keeps both addressed and disagreement threads with distinct kinds
+            shared_threads = {t["discussion_id"]: t["kind"] for t in by_file["src/shared.py"]["threads"]}
+            self.assertEqual({"addr-1": "addressed", "dis-1": "disagreement"}, shared_threads)
+
+            # General comment uses canonical label and null raw_path
+            gen_group = by_file["General comment (no file)"]
+            self.assertTrue(gen_group["is_general"])
+            self.assertIsNone(gen_group["raw_path"])
+            self.assertEqual(["gen-1"], [t["discussion_id"] for t in gen_group["threads"]])
+
+    def test_zero_selected_threads_produces_empty_valid_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            result = {
+                "addressed": [],
+                "disagreements": [],
+                "total_unresolved": 4,
+                "addressed_count": 0,
+                "disagreement_count": 0,
+                "untouched_count": 4,
+            }
+            result_path = root / "result.json"
+            result_path.write_text(json.dumps(result), encoding="utf-8")
+
+            manifest = batch_followup.build_batches(result_path, root / "batches")
+            self.assertEqual(0, manifest["batch_count"])
+            self.assertEqual([], manifest["batches"])
+            self.assertEqual(4, manifest["untouched_count"])
+
+    def test_rejects_count_mismatch_and_duplicate_discussion_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad_count = {
                 "addressed": [_thread("d-1", "a.py")],
                 "disagreements": [],
                 "total_unresolved": 5,
                 "addressed_count": 1,
                 "disagreement_count": 0,
-                "untouched_count": 1,  # 1 + 0 + 1 != 5
+                "untouched_count": 1,
             }
-            result_path = root / "result.json"
-            result_path.write_text(json.dumps(bad), encoding="utf-8")
+            p1 = root / "bad_count.json"
+            p1.write_text(json.dumps(bad_count), encoding="utf-8")
             with self.assertRaises(ValueError):
-                batch_followup.build_batches(result_path, root / "batches")
+                batch_followup.build_batches(p1, root / "out1")
+
+            dup_id = {
+                "addressed": [_thread("dup-1", "a.py")],
+                "disagreements": [_thread("dup-1", "a.py")],
+                "total_unresolved": 2,
+                "addressed_count": 1,
+                "disagreement_count": 1,
+                "untouched_count": 0,
+            }
+            p2 = root / "dup_id.json"
+            p2.write_text(json.dumps(dup_id), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                batch_followup.build_batches(p2, root / "out2")
 
 
 if __name__ == "__main__":

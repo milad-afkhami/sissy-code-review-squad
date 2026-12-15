@@ -1,5 +1,5 @@
 ---
-model: sonnet
+model: haiku
 ---
 
 # 📚 Detached-HEAD Sissy (Git & PR Review Agent)

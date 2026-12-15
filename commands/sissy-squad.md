@@ -51,31 +51,25 @@ Usage: /sissy-squad <MR_URL>
 Example: /sissy-squad https://gitlab.com/your-org/your-project/-/merge_requests/123
 ```
 
-### Step 2: Parse MR Metadata
+### Step 2: Fetch MR Metadata and Diffs
 
-**Spawn the MR Metadata Parser Agent** to extract project info and MR IID from the URL.
+Run the bundled MR fetcher script once (before the agent picker) so its metadata and changed-file summary power the picker's MR-based agent recommendations while keeping the full diff on disk for the rest of the review:
 
-Read and execute the parser agent instructions from `@agents/parse-mr-metadata.md` with the MR URL as input: `{$ARGUMENTS}`
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fetch_mr.py" fetch-review --mr-url "$ARGUMENTS"
+```
 
-**Wait for the Parser Agent to complete** and parse its JSON output to get:
+Parse the JSON printed to stdout to get:
 
-- `project_id`
-- `mr_iid`
-- `project_path`
-
-### Step 2b: Fetch MR Data (Once)
-
-Spawn the MR Diff Fetcher Agent now (before the agent picker) so its diff and metadata can power the picker's MR-based agent recommendations and then be reused for the rest of the review without fetching twice:
-
-Read and execute the fetcher agent instructions from `@agents/fetch-mr-diffs.md` with:
-- `project_id`: from Step 2
-- `mr_iid`: from Step 2
-- No `file_filter` (fetch all files — sissy-squad needs the full diff)
-
-Wait for the agent to complete. Parse its JSON output to get:
+- `project_id`, `mr_iid`, `project_path`
 - `title`, `author`, `source_branch`, `target_branch`, `description`, `labels`
-- `diff_refs` (base_sha, head_sha, start_sha)
-- `changed_files`: array of `{new_path, old_path, new_file, deleted_file, diff}`
+- `diff_refs` (`base_sha`, `head_sha`, `start_sha`)
+- `out_dir`, `mr_data_path`, `mr_diff_path`
+- `changed_files_summary`: array of `{new_path, old_path, status, added_lines, deleted_lines}`
+
+The full diff payload is saved to `{mr_data_path}` (JSON) and `{mr_diff_path}` (unified diff) on disk — do not dump the full diff into the orchestrator context.
+
+**Fallback:** If `fetch_mr.py` fails due to missing local GitLab credentials or custom auth, fall back to spawning `@agents/parse-mr-metadata.md` with `{$ARGUMENTS}` and then `@agents/fetch-mr-diffs.md` with `project_id` and `mr_iid` (no `file_filter`).
 
 ### Step 3: Configure Agents (Interactive)
 
@@ -120,7 +114,7 @@ Check for a usable GUI picker before proceeding:
   `❌ Interactive agent picker unavailable. Install zenity (Linux: apt/dnf/pacman install zenity; macOS: brew install zenity) or run in a desktop session, then re-run /sissy-squad.`
   Do **not** silently skip the picker or continue with stale config.
 
-Using the MR metadata and `changed_files` diffs already fetched in Step 2b, decide **inline** (no extra subagent or script needed) which agents in `{profile}`'s active set are genuinely worth running on this MR. Be selective — recommend an agent only when the actual changes meaningfully touch its domain, not merely because a file extension matches:
+Using the MR metadata and `changed_files_summary` already fetched in Step 2 (and targeted reads of `{mr_diff_path}` only when file names alone are ambiguous), decide **inline** (no extra subagent or script needed) which agents in `{profile}`'s active set are genuinely worth running on this MR. Be selective — recommend an agent only when the actual changes meaningfully touch its domain, not merely because a file extension matches:
 
 **Shared agents:**
 - `security`: auth/session/token/permission/object-scope flows, admin/back-office views, webhooks/callbacks, uploads, untrusted input/HTML injection sinks, PII/logging/Sentry, secrets/env/CI/infra or dependency changes
@@ -335,15 +329,15 @@ is a detached mirror of `origin/{source_branch}` — read only; do not write to 
 
 ---
 
-### Changed Files
+### Changed Files & Diff Artifacts
 
-{For each diff:}
-**File:** {new_path}
-**Status:** {new_file ? "Added" : deleted_file ? "Deleted" : "Modified"}
+- **Full unified diff:** `{mr_diff_path}`
+- **Full structured MR JSON:** `{mr_data_path}`
 
-```diff
-{diff content}
-````
+Read the full diff from `{mr_diff_path}` (or `{mr_data_path}`) and inspect full files under `{worktree_path}`.
+
+{For each entry in changed_files_summary:}
+- `{new_path}` ({status}, +{added_lines}/-{deleted_lines})
 
 ---
 

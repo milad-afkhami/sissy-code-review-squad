@@ -40,9 +40,9 @@ Translate `@agents/<name>.md` and Claude `Task` / `TaskOutput` calls to Antigrav
 
 - `TypeName`: `"self"` (gives the subagent full access to `read_file`, `run_command`, and `call_mcp_tool`).
 - `Role`: short descriptive title (e.g., `"MR Metadata Parser"`, `"Security Reviewer"`, `"Thread Evaluator"`).
-- `Model`: map the canonical agent's `model` frontmatter tier directly, with two budget-safe `"flash"` overrides for low-ambiguity mechanical agents:
+- `Model`: map the canonical agent's `model` frontmatter tier directly (do not maintain a hardcoded per-agent list):
   - `haiku` → `"flash"` (fallback exception: if the canonical `fetch-mr-diffs` subagent is used instead of `fetch_mr.py`, run it on `"inherit"` so 40-character `diff_refs` SHAs and large diffs are preserved verbatim)
-  - `sonnet` (or unspecified) → `"inherit"` — except `git` and `classify-mr-discussions`, which run on `"flash"`
+  - `sonnet` (or unspecified) → `"inherit"`
   - `opus` → `"pro"`
 - `Prompt`:
   1. Tell the subagent to read its canonical agent file completely via `read_file` using the absolute path `{canonical_root}/agents/<name>.md`, and follow it verbatim. Do not preload or summarize the agent file in the orchestrator.
@@ -56,49 +56,6 @@ Translate `@agents/<name>.md` and Claude `Task` / `TaskOutput` calls to Antigrav
 - After launching subagents, stop calling tools and wait for their completion messages (reactive wakeup — do not poll).
 - Wait until every launched subagent in the stage has reported back before aggregating results or processing verdicts.
 - If a subagent reports a transient error or omits a required published output (for example, a domain summary note or QA's Analysis Note / Test Checklist thread), send a targeted `send_message` to that existing subagent to complete the missing step rather than restarting the whole review.
-
-## Deterministic Script Fast Paths (Budget Optimization)
-
-Use the bundled zero-token Python helpers under `{canonical_root}/scripts/` instead of LLM subagents for mechanical GitLab/git fetching and follow-up batching. Both helpers read `GITLAB_PERSONAL_ACCESS_TOKEN` and `GITLAB_API_URL` from `~/.gemini/config/mcp_config.json` (falling back to `~/.claude/.mcp.json` or env vars). If a helper fails due to missing local credentials or custom auth, fall back to the canonical subagents.
-
-### `sissy-squad` Steps 2 & 2b (`fetch_mr.py fetch-review`)
-
-Replace the `parse-mr-metadata` and `fetch-mr-diffs` subagent calls with a single command:
-
-```bash
-python3 "{canonical_root}/scripts/fetch_mr.py" fetch-review --mr-url "$ARGUMENTS"
-```
-
-- It parses the MR URL, fetches metadata via GitLab REST API, extracts the authored-only git diff (preserving exact 40-character `diff_refs` SHAs), writes `{out_dir}/mr_data.json` and `{out_dir}/mr_diff.patch`, and prints a compact metadata + per-file `+/-` summary JSON to stdout.
-- Use `changed_files_summary` (plus targeted reads of `{mr_diff_path}` only when ambiguous) for Step 3b inline agent recommendations.
-- In Step 7, pass `{mr_diff_path}`, `{mr_data_path}`, the changed-file list, and `{worktree_path}` to every review subagent so each reviewer reads the full diff and worktree files directly without bloating the orchestrator prompt.
-
-### `follow-up-review` Steps 1, 2, 3 & 5 (`fetch_mr.py fetch-followup` + `batch_followup.py`)
-
-1. **Steps 1 & 2 (Metadata + Discussions + Prep):** Replace `parse-mr-metadata` and the MCP pagination part of `classify-mr-discussions` with:
-
-   ```bash
-   python3 "{canonical_root}/scripts/fetch_mr.py" fetch-followup --mr-url "$ARGUMENTS"
-   ```
-
-   This writes `{run_dir}/mr_meta.json`, `{run_dir}/page_N.json`, `{run_dir}/filtered.json`, and `{run_dir}/worksheet.json`, and prints `project_id`, `mr_iid`, `source_branch`, `description`, `diff_refs`, `total_unresolved`, `untouched_count`, and `to_classify_count`.
-
-   - If `to_classify_count == 0`, skip `classify-mr-discussions`, skip worktree creation, and jump directly to Step 7 (post summary) with `addressed_count = 0` and `disagreement_count = 0`.
-   - If `to_classify_count > 0`, spawn `classify-mr-discussions` on `Model="flash"` with `run_dir={run_dir}` and `worksheet_path={worksheet_path}`. Instruct it to skip Steps 1–3 of `agents/classify-mr-discussions.md` (already completed), read `{worksheet_path}`, perform Step 4 (write `{run_dir}/classification.json`), run Step 5 (`classify_discussions.py assemble`, which persists `{run_dir}/result.json`), and return **only** a tiny JSON summary `{result_path, total_unresolved, addressed_count, disagreement_count, untouched_count, warnings}` — do **not** re-emit the full `result.json` payload in its reply.
-
-2. **Step 3 (`fetch-mr-diffs`):** Skip spawning `fetch-mr-diffs` completely — `source_branch`, `description`, and `diff_refs` are already in `{run_dir}/mr_meta.json`.
-
-3. **Step 5 (Batched Thread Evaluators from Disk):** After provisioning `{worktree_path}` (Step 3b) and running Discovery (Step 4), build evaluator batches directly from `{run_dir}/result.json`:
-
-   ```bash
-   python3 "{canonical_root}/scripts/batch_followup.py" --result "{run_dir}/result.json" --project-root "{worktree_path}"
-   ```
-
-   This reconciles counts, preserves complete note bodies from disk, keeps every file's threads together, isolates large/disagreement-heavy files, and packs small single-thread files into balanced `{run_dir}/batch-NN.json` files.
-
-   - Launch **one `thread-evaluator` subagent per batch** in a single parallel turn, passing `{batch.path}`, `{worktree_path}`, and `{architecture_context}`.
-   - Tell each evaluator to read `{batch.path}` completely, read each file in `files[]` once from `{worktree_path}/{file_path}` (falling back to thread text for general comments or deleted files), and return one flat JSON array of verdicts covering every `discussion_id` in the batch.
-   - Before Step 6, verify every expected `discussion_id` from `batches_manifest.json` is present in the flattened verdicts.
 
 ## Large Tool Outputs and Diffs
 

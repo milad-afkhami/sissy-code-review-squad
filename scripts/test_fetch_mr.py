@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/fetch_mr.py."""
+"""Confidence-focused tests for scripts/fetch_mr.py."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def _git(repo: Path, *args: str) -> str:
     ).decode("utf-8")
 
 
-class FetchMrUrlAndConfigTests(unittest.TestCase):
+class UrlAndCredentialResolutionTests(unittest.TestCase):
     def test_parse_mr_url_variants(self) -> None:
         cases = [
             (
@@ -64,34 +64,184 @@ class FetchMrUrlAndConfigTests(unittest.TestCase):
             fetch_mr._normalize_api_base("https://hamgit.ir"),
         )
 
+    def test_resolve_gitlab_config_reads_codex_toml_and_respects_precedence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            # Only Codex config present
+            codex_cfg = home / ".codex" / "config.toml"
+            codex_cfg.parent.mkdir(parents=True)
+            codex_cfg.write_text(
+                '[mcp_servers."gitlab-mcp".env]\n'
+                'GITLAB_API_URL = "https://hamgit.ir/api/v4"\n'
+                'GITLAB_PERSONAL_ACCESS_TOKEN = "codex-token"\n',
+                encoding="utf-8",
+            )
+            claude_cfg = home / ".claude" / ".mcp.json"
+            claude_cfg.parent.mkdir(parents=True)
+            claude_cfg.write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            "gitlab-mcp": {
+                                "env": {
+                                    "GITLAB_API_URL": "https://claude.example/api/v4",
+                                    "GITLAB_PERSONAL_ACCESS_TOKEN": "claude-token",
+                                }
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
 
-class ExtractGitDiffTests(unittest.TestCase):
+            # Codex wins over Claude when Antigravity config is absent
+            api_base, token = fetch_mr.resolve_gitlab_config(home_dir=home, environ={})
+            self.assertEqual("https://hamgit.ir/api/v4", api_base)
+            self.assertEqual("codex-token", token)
+
+            # Malformed Antigravity JSON falls through cleanly to Codex
+            agy_cfg = home / ".gemini" / "config" / "mcp_config.json"
+            agy_cfg.parent.mkdir(parents=True)
+            agy_cfg.write_text("{not valid json", encoding="utf-8")
+            api_base, token = fetch_mr.resolve_gitlab_config(home_dir=home, environ={})
+            self.assertEqual("codex-token", token)
+
+            # Valid Antigravity config wins over Codex
+            agy_cfg.write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            "gitlab-mcp": {
+                                "env": {
+                                    "GITLAB_API_URL": "https://agy.example",
+                                    "GITLAB_PERSONAL_ACCESS_TOKEN": "agy-token",
+                                }
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            api_base, token = fetch_mr.resolve_gitlab_config(home_dir=home, environ={})
+            self.assertEqual("https://agy.example/api/v4", api_base)
+            self.assertEqual("agy-token", token)
+
+            # Explicit env vars win over all config files
+            api_base, token = fetch_mr.resolve_gitlab_config(
+                home_dir=home,
+                environ={
+                    "GITLAB_PERSONAL_ACCESS_TOKEN": "env-token",
+                    "GITLAB_API_URL": "https://env.example/api/v4/",
+                },
+            )
+            self.assertEqual("https://env.example/api/v4", api_base)
+            self.assertEqual("env-token", token)
+
+    def test_resolve_gitlab_config_fails_closed_without_token(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(RuntimeError) as ctx:
+                fetch_mr.resolve_gitlab_config(
+                    mr_url="https://hamgit.ir/org/repo/-/merge_requests/1",
+                    home_dir=Path(tmp),
+                    environ={},
+                )
+            self.assertIn("GITLAB_PERSONAL_ACCESS_TOKEN", str(ctx.exception))
+
+
+class GitLabApiHelperTests(unittest.TestCase):
+    def test_fetch_mr_metadata_url_encodes_nested_project_path(self) -> None:
+        calls: list[str] = []
+
+        def fake_get(api_base, token, endpoint, params=None, timeout=30):
+            calls.append(endpoint)
+            return (
+                {
+                    "project_id": 16208,
+                    "iid": 105,
+                    "title": "Fix auth",
+                    "state": "opened",
+                    "web_url": "https://hamgit.ir/behtarino/front-end/app/-/merge_requests/105",
+                    "author": {"username": "dev.x", "name": "Dev X"},
+                    "source_branch": "fix/auth",
+                    "target_branch": "main",
+                    "description": "Details",
+                    "labels": ["bug"],
+                    "diff_refs": {
+                        "base_sha": "1" * 40,
+                        "head_sha": "2" * 40,
+                        "start_sha": "3" * 40,
+                    },
+                },
+                {},
+            )
+
+        with mock.patch.object(fetch_mr, "gitlab_get", side_effect=fake_get):
+            meta = fetch_mr.fetch_mr_metadata(
+                "https://hamgit.ir/api/v4",
+                "tok",
+                "behtarino/front-end/app",
+                "105",
+            )
+
+        self.assertEqual(
+            ["projects/behtarino%2Ffront-end%2Fapp/merge_requests/105"], calls
+        )
+        self.assertEqual("16208", meta["project_id"])
+        self.assertEqual("105", meta["mr_iid"])
+        self.assertEqual("2" * 40, meta["diff_refs"]["head_sha"])
+
+    def test_fetch_all_discussions_paginates_via_x_next_page(self) -> None:
+        pages_requested: list[int] = []
+
+        def fake_get(api_base, token, endpoint, params=None, timeout=30):
+            page = int((params or {})["page"])
+            pages_requested.append(page)
+            if page == 1:
+                return ([{"id": "d1"}], {"x-next-page": "2"})
+            return ([{"id": "d2"}], {"x-next-page": ""})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(fetch_mr, "gitlab_get", side_effect=fake_get):
+                paths = fetch_mr.fetch_all_discussions(
+                    "https://hamgit.ir/api/v4", "tok", "123", "45", Path(tmp)
+                )
+            self.assertEqual([1, 2], pages_requested)
+            self.assertEqual(["page_1.json", "page_2.json"], [p.name for p in paths])
+            self.assertEqual([{"id": "d1"}], json.loads(paths[0].read_text()))
+            self.assertEqual([{"id": "d2"}], json.loads(paths[1].read_text()))
+
+
+class ExtractGitDiffAndCommandTests(unittest.TestCase):
     def _init_repo(self, root: Path) -> None:
         _git(root, "init", "-b", "main")
         _git(root, "config", "user.email", "dev@example.com")
         _git(root, "config", "user.name", "Dev")
         (root / "a.py").write_text("x = 1\n", encoding="utf-8")
         (root / "b.py").write_text("y = 2\n", encoding="utf-8")
-        (root / "keep.py").write_text("z = 3\n", encoding="utf-8")
+        (root / "drop.py").write_text("remove_me = True\n", encoding="utf-8")
+        (root / "swap.txt").write_text("plain file\n", encoding="utf-8")
         _git(root, "add", ".")
         _git(root, "commit", "-m", "initial")
 
-    def test_extract_git_diff_excludes_merge_only_noise_and_handles_renames_and_deletes(self) -> None:
+    def test_extract_git_diff_handles_modify_rename_add_delete_typechange_and_excludes_merge_noise(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp) / "repo"
             repo.mkdir()
             self._init_repo(repo)
             base_sha = _git(repo, "rev-parse", "HEAD").strip()
 
-            # Feature branch: modify a.py, rename b.py -> b_renamed.py, add c.py
+            # Feature branch: modify, rename, add, delete, type-change (file -> symlink), lockfile
             _git(repo, "checkout", "-b", "feat/demo")
             (repo / "a.py").write_text("x = 10\n", encoding="utf-8")
             _git(repo, "mv", "b.py", "b_renamed.py")
-            (repo / "c.py").write_text("new = True\n", encoding="utf-8")
-            _git(repo, "add", ".")
+            (repo / "drop.py").unlink()
+            (repo / "swap.txt").unlink()
+            os.symlink("a.py", repo / "swap.txt")
+            (repo / "package-lock.json").write_text('{"lockfileVersion": 3}\n', encoding="utf-8")
+            _git(repo, "add", "-A")
             _git(repo, "commit", "-m", "feat: author changes")
 
-            # Advance main with an unrelated file and merge it into feat/demo
+            # Advance main with unrelated commit and merge it into feat/demo
             _git(repo, "checkout", "main")
             (repo / "unrelated.py").write_text("noise = 1\n", encoding="utf-8")
             _git(repo, "add", "unrelated.py")
@@ -115,7 +265,10 @@ class ExtractGitDiffTests(unittest.TestCase):
                 repo, meta, skip_fetch=True
             )
             paths = {c["new_path"] for c in changed_files}
-            self.assertEqual({"a.py", "b_renamed.py", "c.py"}, paths)
+            self.assertEqual(
+                {"a.py", "b_renamed.py", "drop.py", "swap.txt", "package-lock.json"},
+                paths,
+            )
             self.assertNotIn("unrelated.py", paths)
             self.assertIn("diff --git a/a.py b/a.py", full_patch)
 
@@ -123,18 +276,74 @@ class ExtractGitDiffTests(unittest.TestCase):
             by_path = {s["new_path"]: s for s in summary}
             self.assertEqual("modified", by_path["a.py"]["status"])
             self.assertEqual("renamed", by_path["b_renamed.py"]["status"])
-            self.assertEqual("added", by_path["c.py"]["status"])
+            self.assertEqual("deleted", by_path["drop.py"]["status"])
+            self.assertTrue(by_path["package-lock.json"].get("is_lockfile"))
             self.assertGreater(added, 0)
             self.assertGreater(deleted, 0)
 
-    def test_fetch_followup_writes_artifacts_and_preps_worksheet(self) -> None:
+    def test_fetch_review_fails_closed_without_api_fallback_and_succeeds_with_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            non_repo = Path(tmp) / "not-a-repo"
+            non_repo.mkdir()
+            fake_meta = {
+                "project_id": "99",
+                "mr_iid": "12",
+                "project_path": "org/repo",
+                "title": "MR",
+                "state": "merged",
+                "web_url": "https://hamgit.ir/org/repo/-/merge_requests/12",
+                "author": {"username": "dev", "name": "Dev"},
+                "source_branch": "feat/gone",
+                "target_branch": "main",
+                "description": "",
+                "labels": [],
+                "diff_refs": {"base_sha": "a" * 40, "head_sha": "b" * 40, "start_sha": "c" * 40},
+            }
+            api_diffs = [
+                {"new_path": "keep.py", "old_path": "keep.py", "new_file": False, "deleted_file": False, "diff": "@@ -1 +1 @@\n-a\n+b\n"},
+                {"new_path": "skip.py", "old_path": "skip.py", "new_file": False, "deleted_file": False, "diff": "@@ -1 +1 @@\n-x\n+y\n"},
+            ]
+
+            with (
+                mock.patch.object(fetch_mr, "resolve_gitlab_config", return_value=("https://hamgit.ir/api/v4", "tok")),
+                mock.patch.object(fetch_mr, "fetch_mr_metadata", return_value=fake_meta),
+                mock.patch.object(fetch_mr, "fetch_api_diffs", return_value=api_diffs) as mock_api_diffs,
+            ):
+                # Without --allow-api-diff-fallback: must fail closed and never call API diffs
+                args_strict = mock.MagicMock(
+                    mr_url="https://hamgit.ir/org/repo/-/merge_requests/12",
+                    repo_dir=str(non_repo),
+                    out_dir=str(Path(tmp) / "out1"),
+                    skip_fetch=True,
+                    allow_api_diff_fallback=False,
+                    file_filter=None,
+                )
+                with self.assertRaises(RuntimeError):
+                    fetch_mr.cmd_fetch_review(args_strict)
+                mock_api_diffs.assert_not_called()
+
+                # With --allow-api-diff-fallback + --file-filter: succeeds and filters
+                args_fb = mock.MagicMock(
+                    mr_url="https://hamgit.ir/org/repo/-/merge_requests/12",
+                    repo_dir=str(non_repo),
+                    out_dir=str(Path(tmp) / "out2"),
+                    skip_fetch=True,
+                    allow_api_diff_fallback=True,
+                    file_filter=["keep.py"],
+                )
+                out = fetch_mr.cmd_fetch_review(args_fb)
+                self.assertEqual("gitlab-api", out["diff_source"])
+                self.assertEqual(1, out["total_files"])
+                self.assertEqual("keep.py", out["changed_files_summary"][0]["new_path"])
+
+    def test_fetch_followup_suppresses_inline_worksheet_when_large(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp) / "run"
             fake_meta = {
                 "project_id": "123",
                 "mr_iid": "45",
                 "project_path": "org/repo",
-                "title": "Test MR",
+                "title": "Large MR",
                 "state": "opened",
                 "web_url": "https://hamgit.ir/org/repo/-/merge_requests/45",
                 "author": {"username": "dev.user", "name": "Dev User"},
@@ -142,60 +351,38 @@ class ExtractGitDiffTests(unittest.TestCase):
                 "target_branch": "main",
                 "description": "Desc",
                 "labels": [],
-                "diff_refs": {
-                    "base_sha": "a" * 40,
-                    "head_sha": "b" * 40,
-                    "start_sha": "c" * 40,
-                },
+                "diff_refs": {"base_sha": "a" * 40, "head_sha": "b" * 40, "start_sha": "c" * 40},
             }
+            # 18 threads with developer replies -> exceeds 15-item inline cap
             fake_discussions = [
                 {
-                    "id": "disc-1",
+                    "id": f"disc-{i}",
                     "individual_note": False,
                     "notes": [
                         {
                             "author": {"username": "reviewer"},
-                            "body": "> SubAgent: SecuSissy\nFix auth",
+                            "body": f"> SubAgent: SecuSissy\nConcern {i}",
                             "resolvable": True,
                             "resolved": False,
                             "system": False,
-                            "position": {"new_path": "app.py", "new_line": 10},
+                            "position": {"new_path": f"app_{i}.py", "new_line": 10},
                         },
                         {
                             "author": {"username": "dev.user"},
-                            "body": "Fixed in latest commit",
+                            "body": f"Fixed {i}",
                             "resolvable": True,
                             "resolved": False,
                             "system": False,
                         },
                     ],
-                },
-                {
-                    "id": "disc-2",
-                    "individual_note": False,
-                    "notes": [
-                        {
-                            "author": {"username": "reviewer"},
-                            "body": "> SubAgent: KISS Sissy\nRename var",
-                            "resolvable": True,
-                            "resolved": False,
-                            "system": False,
-                            "position": {"new_path": "app.py", "new_line": 20},
-                        }
-                    ],
-                },
+                }
+                for i in range(18)
             ]
 
             with (
-                mock.patch.object(
-                    fetch_mr, "resolve_gitlab_config", return_value=("https://hamgit.ir/api/v4", "tok")
-                ),
+                mock.patch.object(fetch_mr, "resolve_gitlab_config", return_value=("https://hamgit.ir/api/v4", "tok")),
                 mock.patch.object(fetch_mr, "fetch_mr_metadata", return_value=fake_meta),
-                mock.patch.object(
-                    fetch_mr,
-                    "gitlab_get",
-                    return_value=(fake_discussions, {"x-next-page": ""}),
-                ),
+                mock.patch.object(fetch_mr, "gitlab_get", return_value=(fake_discussions, {"x-next-page": ""})),
             ):
                 args = mock.MagicMock(
                     mr_url="https://hamgit.ir/org/repo/-/merge_requests/45",
@@ -203,14 +390,11 @@ class ExtractGitDiffTests(unittest.TestCase):
                 )
                 out = fetch_mr.cmd_fetch_followup(args)
 
-            self.assertEqual(2, out["total_unresolved"])
-            self.assertEqual(1, out["untouched_count"])
-            self.assertEqual(1, out["to_classify_count"])
-            self.assertTrue(out["worksheet_inline"])
-            self.assertEqual("disc-1", out["worksheet"][0]["discussion_id"])
-            self.assertTrue((out_dir / "mr_meta.json").is_file())
-            self.assertTrue((out_dir / "filtered.json").is_file())
-            self.assertTrue((out_dir / "worksheet.json").is_file())
+            self.assertEqual(18, out["to_classify_count"])
+            self.assertFalse(out["worksheet_inline"])
+            self.assertNotIn("worksheet", out)
+            disk_ws = json.loads(Path(out["worksheet_path"]).read_text(encoding="utf-8"))
+            self.assertEqual(18, len(disk_ws["worksheet"]))
 
 
 if __name__ == "__main__":
