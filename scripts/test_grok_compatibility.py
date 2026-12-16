@@ -45,6 +45,7 @@ class GrokCompatibilityTests(unittest.TestCase):
         manifest = json.loads(read_text("grok-plugin/.cursor-plugin/plugin.json"))
         self.assertEqual("sissy-code-review-squad", manifest["name"])
         self.assertEqual("./skills/", manifest["skills"])
+        self.assertEqual("./commands/", manifest["commands"])
         self.assertEqual(
             json.loads(read_text("package.json"))["version"],
             manifest["version"],
@@ -71,7 +72,7 @@ class GrokCompatibilityTests(unittest.TestCase):
                 self.assertEqual((ROOT / target_rel).resolve(), path.resolve())
 
     def test_no_host_component_directories_at_plugin_root(self) -> None:
-        for reserved in ("agents", "commands", "rules", "hooks"):
+        for reserved in ("agents", "rules", "hooks"):
             self.assertFalse(
                 (PLUGIN_DIR / reserved).exists(),
                 f"discovered directory at plugin root would bypass the adapter: {reserved}",
@@ -98,6 +99,24 @@ class GrokCompatibilityTests(unittest.TestCase):
                 self.assertIn("runtime-adapter.md", body)
                 self.assertIn(f"canonical/commands/{name}.md", body)
                 self.assertIn(".cursor-plugin/plugin.json", body)
+
+    def test_commands_are_grok_entrypoints_not_canonical_copies(self) -> None:
+        names = sorted(path.stem for path in (PLUGIN_DIR / "commands").glob("*.md"))
+        self.assertEqual(
+            ["clear-mr-comments", "follow-up-review", "sissy-squad"],
+            names,
+        )
+        for name in names:
+            with self.subTest(command=name):
+                body = read_text(f"grok-plugin/commands/{name}.md")
+                canonical = read_text(f"commands/{name}.md")
+                self.assertRegex(body, rf"(?m)^name: {re.escape(name)}$")
+                self.assertIn("Grok Build", body)
+                self.assertIn("runtime-adapter.md", body)
+                self.assertIn(f"canonical/commands/{name}.md", body)
+                self.assertIn("~/.claude/plugins/cache", body)
+                self.assertIn("must not be followed", body)
+                self.assertNotIn(canonical, body)
 
     def test_runtime_adapter_covers_grok_mechanics_only(self) -> None:
         body = read_text("grok-plugin/runtime-adapter.md")

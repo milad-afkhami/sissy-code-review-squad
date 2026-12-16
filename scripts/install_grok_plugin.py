@@ -63,8 +63,14 @@ def main(argv: list[str] | None = None) -> int:
     if not manifest.is_file():
         print(f"Error: materialized plugin is missing {manifest}", file=sys.stderr)
         return 1
+    user_commands = Path.home() / ".cursor" / "commands"
+    user_commands.mkdir(parents=True, exist_ok=True)
+    for command in sorted((dest / "commands").glob("*.md")):
+        target = user_commands / command.name
+        target.write_text(command.read_text(encoding="utf-8"), encoding="utf-8")
+        print(f"Installed slash command {target}")
     print(f"Installed Grok Build plugin at {dest}")
-    print("Reload Grok Build to pick up the installed skills.")
+    print("Reload Grok Build. /sissy-squad must show the short Grok Build entrypoint, not the Claude cache command.")
     return 0
 
 
