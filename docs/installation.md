@@ -87,7 +87,7 @@ Install the native Grok Build plugin bundle from `grok-plugin/`. The installer m
 python3 scripts/install_grok_plugin.py --replace
 ```
 
-Reload Grok Build after installation. The plugin exposes three slash commands. Grok also imports the Claude Code plugin, which has the same command names. After reload, `/sissy-squad` must open the short "Grok Build" entrypoint. If the pasted command still points at `~/.claude/plugins/cache`, that is the Claude command and it will not run the Grok adapter.
+Reload Grok Build after installation. The plugin exposes all three skills without modifying canonical prompts:
 
 ```text
 /sissy-squad <MR_URL>

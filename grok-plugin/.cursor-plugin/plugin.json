@@ -18,6 +18,5 @@
     "react",
     "typescript"
   ],
-  "skills": "./skills/",
-  "commands": "./commands/"
+  "skills": "./skills/"
 }
