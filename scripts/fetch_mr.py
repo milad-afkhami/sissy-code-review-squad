@@ -107,7 +107,7 @@ def resolve_gitlab_config(
     home_dir: Path | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> tuple[str, str]:
-    """Resolve (api_base, token) from env, Antigravity, Codex, or Claude MCP config."""
+    """Resolve (api_base, token) from env, then Antigravity, Codex, Claude, or Grok MCP config."""
     env_map = os.environ if environ is None else environ
     home = Path.home() if home_dir is None else home_dir
 
@@ -118,6 +118,7 @@ def resolve_gitlab_config(
         (_read_mcp_gitlab_env, home / ".gemini" / "config" / "mcp_config.json"),
         (_read_codex_gitlab_env, home / ".codex" / "config.toml"),
         (_read_mcp_gitlab_env, home / ".claude" / ".mcp.json"),
+        (_read_mcp_gitlab_env, home / ".cursor" / "mcp.json"),
     )
     for reader, config_path in sources:
         if token and api_url:
@@ -135,7 +136,8 @@ def resolve_gitlab_config(
     if not token:
         raise RuntimeError(
             "GITLAB_PERSONAL_ACCESS_TOKEN not found in environment, "
-            "~/.gemini/config/mcp_config.json, ~/.codex/config.toml, or ~/.claude/.mcp.json"
+            "~/.gemini/config/mcp_config.json, ~/.codex/config.toml, "
+            "~/.claude/.mcp.json, or ~/.cursor/mcp.json"
         )
     if not api_url:
         raise RuntimeError("GITLAB_API_URL could not be resolved")

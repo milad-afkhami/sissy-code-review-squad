@@ -1,0 +1,22 @@
+{
+  "name": "sissy-code-review-squad",
+  "version": "2.11.1",
+  "description": "Multi-agent code review plugin for GitLab merge requests. Specialized agents review accessibility, security, performance, SEO, styling, code quality, React, TypeScript, Git hygiene, QA, test confidence, and backend domains.",
+  "author": {
+    "name": "Milad Afkhami"
+  },
+  "homepage": "https://github.com/milad-afkhami/sissy-code-review-squad#readme",
+  "repository": "https://github.com/milad-afkhami/sissy-code-review-squad",
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "gitlab",
+    "merge-request",
+    "accessibility",
+    "security",
+    "performance",
+    "react",
+    "typescript"
+  ],
+  "skills": "./skills/"
+}

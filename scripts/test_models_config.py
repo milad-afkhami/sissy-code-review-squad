@@ -78,6 +78,9 @@ class ModelTierConsistencyTests(unittest.TestCase):
         self.assertEqual("flash_lite", tiers["low"]["antigravity"])
         self.assertEqual("flash", tiers["mid"]["antigravity"])
         self.assertEqual("pro", tiers["high"]["antigravity"])
+        self.assertEqual("grok-4.7-low", tiers["low"]["grok"])
+        self.assertEqual("grok-4.7-medium", tiers["mid"]["grok"])
+        self.assertEqual("grok-4.7-high", tiers["high"]["grok"])
         # Antigravity invoke_subagent only accepts these 4 enum values
         valid_agy = {"flash_lite", "flash", "inherit", "pro"}
         for tier_name, cfg in tiers.items():
@@ -99,6 +102,7 @@ class ModelTierConsistencyTests(unittest.TestCase):
         for rel in (
             "antigravity-plugin/runtime-adapter.md",
             ".codex-plugin/runtime-adapter.md",
+            "grok-plugin/runtime-adapter.md",
         ):
             body = (ROOT / rel).read_text(encoding="utf-8")
             with self.subTest(path=rel):

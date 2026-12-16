@@ -327,6 +327,7 @@ class CodexCompatibilityTests(unittest.TestCase):
             ".claude-plugin/plugin.json",
             ".claude-plugin/marketplace.json",
             ".codex-plugin/plugin.json",
+            "grok-plugin/.cursor-plugin/plugin.json",
         ):
             self.assertIn(path, body)
         self.assertIn("codex plugin marketplace add", body)
@@ -378,6 +379,7 @@ class CodexCompatibilityTests(unittest.TestCase):
             ".claude-plugin/plugin.json",
             ".claude-plugin/marketplace.json",
             ".codex-plugin/plugin.json",
+            "grok-plugin/.cursor-plugin/plugin.json",
         )
         versions = {
             path: json.loads(read_text(path))["version"]

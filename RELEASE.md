@@ -1,7 +1,7 @@
 # Release Guide
 
-This is the release process for Sissy Code Review Squad across Claude Code and
-Codex CLI.
+This is the release process for Sissy Code Review Squad across Claude Code,
+Codex CLI, Antigravity, and Grok Build.
 
 When the user invokes `RELEASE.md` to perform a release, that request authorizes
 the commits, PR creation and merge, tagging, publication, and local plugin updates
@@ -17,20 +17,21 @@ completion without asking for separate approval at each step.
 
 ## Version Files
 
-Keep the version synchronized in all five files:
+Keep the version synchronized in all six files:
 
 1. `package.json`
 2. `.claude-plugin/plugin.json`
 3. `.claude-plugin/marketplace.json`
 4. `.codex-plugin/plugin.json`
 5. `antigravity-plugin/plugin.json`
+6. `grok-plugin/.cursor-plugin/plugin.json`
 
 Use semantic versioning: patch for compatible fixes, minor for compatible
 features, and major for breaking changes.
 
 ## Release Process
 
-### 1. Update All Four Versions
+### 1. Update All Versions
 
 Change only the `version` value in each version file, then verify equality:
 
@@ -45,6 +46,7 @@ paths = (
     Path(".claude-plugin/marketplace.json"),
     Path(".codex-plugin/plugin.json"),
     Path("antigravity-plugin/plugin.json"),
+    Path("grok-plugin/.cursor-plugin/plugin.json"),
 )
 versions = {str(path): json.loads(path.read_text())["version"] for path in paths}
 print(versions)
@@ -58,13 +60,14 @@ PY
 ```bash
 python3 scripts/test_classify_discussions.py
 python3 -m unittest discover -s scripts -p 'test_*.py' -v
-python3 -m py_compile scripts/classify_discussions.py scripts/test_classify_discussions.py scripts/test_codex_compatibility.py scripts/test_codex_snapshot.py scripts/test_codex_followup.py .codex-plugin/snapshot.py .codex-plugin/followup.py
+python3 -m py_compile scripts/classify_discussions.py scripts/test_classify_discussions.py scripts/test_codex_compatibility.py scripts/test_codex_snapshot.py scripts/test_codex_followup.py scripts/test_grok_compatibility.py scripts/install_grok_plugin.py .codex-plugin/snapshot.py .codex-plugin/followup.py
 python3 -m json.tool package.json >/dev/null
 python3 -m json.tool .claude-plugin/plugin.json >/dev/null
 python3 -m json.tool .claude-plugin/marketplace.json >/dev/null
 python3 -m json.tool .codex-plugin/plugin.json >/dev/null
 python3 -m json.tool .agents/plugins/marketplace.json >/dev/null
 python3 -m json.tool antigravity-plugin/plugin.json >/dev/null
+python3 -m json.tool grok-plugin/.cursor-plugin/plugin.json >/dev/null
 agy plugin validate --strict antigravity-plugin
 python3 - <<'PY'
 import shutil
@@ -88,8 +91,9 @@ The temporary copy materializes the projection's symlinks, matching an installed
 plugin. Confirm Claude reports exactly three skills (`clear-mr-comments`,
 `follow-up-review`, and `sissy-squad`) with no duplicate names. Confirm the npm
 file list contains the canonical Claude command, agent, and rule files while
-excluding `.codex-plugin/` and `skills/`; Codex is distributed from the Git
-marketplace rather than the Claude-oriented npm artifact.
+excluding `.codex-plugin/`, `skills/`, `antigravity-plugin/`, and `grok-plugin/`.
+Codex, Antigravity, and Grok Build are distributed from their own plugin
+directories rather than the Claude-oriented npm artifact.
 
 ### 3. Review the Complete Diff
 
@@ -166,7 +170,15 @@ codex plugin add sissy-code-review-squad@sissy-code-review-squad --json
 For a first installation, skip only the `remove` command. Operate on this named
 marketplace only. Confirm `add` reports the intended plugin version.
 
-### 10. Verify Local State and Report
+### 10. Install the Grok Build Plugin Locally
+
+```bash
+python3 scripts/install_grok_plugin.py --replace
+```
+
+Confirm `~/.cursor/plugins/local/sissy-code-review-squad/.cursor-plugin/plugin.json` matches the released version and the installed tree has exactly `clear-mr-comments`, `follow-up-review`, and `sissy-squad`. Tell the user to reload Grok Build; keep the running session intact.
+
+### 11. Verify Local State and Report
 
 ```bash
 codex plugin marketplace list --json
@@ -204,7 +216,7 @@ update; keep their running sessions intact.
 
 ## Verification Checklist
 
-- [ ] All four version files match.
+- [ ] All six version files match.
 - [ ] Automated tests, JSON validation, package dry run, and diff check pass.
 - [ ] The complete diff and verification results were reviewed before commit.
 - [ ] The annotated tag exists locally and on GitHub.

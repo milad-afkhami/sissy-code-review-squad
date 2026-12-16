@@ -1,6 +1,6 @@
 # Sissy Code Review Squad
 
-A multi-agent code review plugin for Claude Code, Codex CLI, and Antigravity that reviews GitLab merge requests across **19 specialized domains** organized into `frontend`, `backend`, and `fullstack` profiles.
+A multi-agent code review plugin for Claude Code, Codex CLI, Antigravity, and Grok Build that reviews GitLab merge requests across **19 specialized domains** organized into `frontend`, `backend`, and `fullstack` profiles.
 
 ## The Squad
 
@@ -54,6 +54,14 @@ codex plugin add sissy-code-review-squad@sissy-code-review-squad
 ```
 
 Restart Codex after installation so it discovers the new skills.
+
+### Grok Build
+
+```bash
+python3 scripts/install_grok_plugin.py --replace
+```
+
+Reload Grok Build, then invoke `/sissy-squad` with a GitLab merge request URL. `gitlab-mcp` must already be configured in `~/.cursor/mcp.json`.
 
 ## Quick Start
 
