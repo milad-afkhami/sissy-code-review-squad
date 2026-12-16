@@ -168,6 +168,75 @@ class GrokCompatibilityTests(unittest.TestCase):
             self.assertTrue((staged / "skills" / "sissy-squad" / "SKILL.md").is_file())
             self.assertFalse((staged / "agents").exists())
 
+    def test_dest_install_succeeds_and_refuses_overwrite_without_replace(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            dest = Path(temp_dir) / "sissy-code-review-squad"
+            installed = self._install_to(dest)
+            self.assertEqual(0, installed.returncode, installed.stderr)
+            self.assertTrue((dest / ".cursor-plugin" / "plugin.json").is_file())
+            self.assertFalse((dest / "canonical" / "agents").is_symlink())
+            self.assertTrue((dest / "canonical" / "agents" / "security.md").is_file())
+            marker = dest / "skills" / "sissy-squad" / "SKILL.md"
+            self.assertTrue(marker.is_file())
+
+            refused = self._install_to(dest)
+            self.assertEqual(1, refused.returncode)
+            self.assertIn("--replace", refused.stderr)
+            self.assertTrue(marker.is_file())
+
+    def test_replace_symlink_dest_materializes_without_touching_plugin_source(self) -> None:
+        source_link = PLUGIN_DIR / "canonical" / "agents"
+        source_manifest = PLUGIN_DIR / ".cursor-plugin" / "plugin.json"
+        self.assertTrue(source_link.is_symlink())
+        source_manifest_bytes = source_manifest.read_bytes()
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            linked = Path(temp_dir) / "linked-to-source"
+            linked.symlink_to(PLUGIN_DIR)
+            refused = self._install_to(linked)
+            self.assertEqual(1, refused.returncode)
+            self.assertTrue(linked.is_symlink())
+            self.assertEqual(PLUGIN_DIR.resolve(), linked.resolve())
+
+            replaced = self._install_to(linked, replace=True)
+            self.assertEqual(0, replaced.returncode, replaced.stderr)
+            self.assertFalse(linked.is_symlink())
+            self.assertTrue((linked / ".cursor-plugin" / "plugin.json").is_file())
+            self.assertFalse((linked / "canonical" / "agents").is_symlink())
+            self.assertTrue((linked / "canonical" / "agents" / "security.md").is_file())
+
+            dangling = Path(temp_dir) / "dangling"
+            dangling.symlink_to(Path(temp_dir) / "missing-target")
+            replaced_dangling = self._install_to(dangling, replace=True)
+            self.assertEqual(0, replaced_dangling.returncode, replaced_dangling.stderr)
+            self.assertFalse(dangling.is_symlink())
+            self.assertTrue((dangling / "skills" / "sissy-squad" / "SKILL.md").is_file())
+
+        self.assertTrue(source_link.is_symlink())
+        self.assertEqual(source_manifest_bytes, source_manifest.read_bytes())
+        self.assertTrue((PLUGIN_DIR / "skills" / "sissy-squad" / "SKILL.md").is_file())
+
+    def test_replace_refuses_to_install_onto_plugin_source(self) -> None:
+        source_link = PLUGIN_DIR / "canonical" / "agents"
+        self.assertTrue(source_link.is_symlink())
+        refused = self._install_to(PLUGIN_DIR, replace=True)
+        self.assertEqual(1, refused.returncode)
+        self.assertIn("plugin source", refused.stderr)
+        self.assertTrue(source_link.is_symlink())
+        self.assertTrue((PLUGIN_DIR / ".cursor-plugin" / "plugin.json").is_file())
+
+    def _install_to(self, dest: Path, replace: bool = False) -> subprocess.CompletedProcess[str]:
+        command = ["python3", "scripts/install_grok_plugin.py", "--dest", str(dest)]
+        if replace:
+            command.append("--replace")
+        return subprocess.run(
+            command,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

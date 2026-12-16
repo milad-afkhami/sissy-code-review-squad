@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import shutil
 import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,12 +16,41 @@ PLUGIN_SRC = ROOT / "grok-plugin"
 DEFAULT_DEST = Path.home() / ".cursor" / "plugins" / "local" / "sissy-code-review-squad"
 
 
+def normalize_install_path(path: Path) -> Path:
+    """Absolute path that keeps a symlink at the final component unfollowed."""
+    return Path(os.path.abspath(path.expanduser()))
+
+
+def targets_plugin_source(dest: Path) -> bool:
+    """True when dest is the repo's grok-plugin directory, not a symlink to it."""
+    if dest == PLUGIN_SRC:
+        return True
+    return not dest.is_symlink() and dest.resolve() == PLUGIN_SRC.resolve()
+
+
 def materialize(dest: Path) -> Path:
-    """Copy grok-plugin with symlinks resolved and no Python cache artifacts."""
+    """Copy grok-plugin with symlinks resolved and no Python cache artifacts.
+
+    The copy lands in a sibling temp directory first. A symlink or file at
+    dest is unlinked in place; a real directory is removed only after the
+    copy succeeds. Neither path follows a symlink at dest, so a link to
+    grok-plugin cannot delete the source tree.
+    """
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", ".DS_Store")
-    if dest.exists():
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    stage_root = Path(tempfile.mkdtemp(prefix=".sissy-grok-stage-", dir=dest.parent))
+    staged = stage_root / dest.name
+    try:
+        shutil.copytree(PLUGIN_SRC, staged, symlinks=False, ignore=ignore)
+    except Exception:
+        shutil.rmtree(stage_root, ignore_errors=True)
+        raise
+    if dest.is_symlink() or dest.is_file():
+        dest.unlink()
+    elif dest.is_dir():
         shutil.rmtree(dest)
-    shutil.copytree(PLUGIN_SRC, dest, symlinks=False, ignore=ignore)
+    staged.rename(dest)
+    shutil.rmtree(stage_root, ignore_errors=True)
     return dest
 
 
@@ -45,19 +76,31 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.stage_only is not None:
-        materialize(args.stage_only)
-        print(f"Staged materialized plugin at {args.stage_only}")
+        staged = normalize_install_path(args.stage_only)
+        if targets_plugin_source(staged):
+            print(
+                f"Error: refusing to install into the plugin source {PLUGIN_SRC}.",
+                file=sys.stderr,
+            )
+            return 1
+        materialize(staged)
+        print(f"Staged materialized plugin at {staged}")
         return 0
 
-    dest = args.dest.expanduser().resolve()
-    if dest.exists() and not args.replace:
+    dest = normalize_install_path(args.dest)
+    if targets_plugin_source(dest):
+        print(
+            f"Error: refusing to install into the plugin source {PLUGIN_SRC}.",
+            file=sys.stderr,
+        )
+        return 1
+    if (dest.exists() or dest.is_symlink()) and not args.replace:
         print(
             f"Error: {dest} already exists. Re-run with --replace to overwrite it.",
             file=sys.stderr,
         )
         return 1
 
-    dest.parent.mkdir(parents=True, exist_ok=True)
     materialize(dest)
     manifest = dest / ".cursor-plugin" / "plugin.json"
     if not manifest.is_file():
