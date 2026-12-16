@@ -1,5 +1,5 @@
 ---
-model: sonnet
+model: haiku
 ---
 
 # 🦯 Colorblind Sissy (Accessibility Code Review Agent)

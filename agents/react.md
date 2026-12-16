@@ -1,5 +1,5 @@
 ---
-model: sonnet
+model: haiku
 ---
 
 # ⚛️ Hooked Sissy (React Best Practices Review Agent)

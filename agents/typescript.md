@@ -1,5 +1,5 @@
 ---
-model: sonnet
+model: haiku
 ---
 
 # 📝 Unknown Sissy (TypeScript Review Agent)

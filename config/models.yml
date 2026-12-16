@@ -35,25 +35,25 @@ tiers:
       reasoning_effort: high
 
 agents:
+  accessibility: low
   classify-mr-discussions: low
   git: low
-  accessibility: mid
+  react: low
+  styling: low
+  typescript: low
   api-contracts: mid
   background-jobs: mid
   caching: mid
   code-quality: mid
   discovery: mid
   qa: mid
-  react: mid
   resilience: mid
   runtime-resources: mid
   seo: mid
-  styling: mid
   test-confidence: mid
-  typescript: mid
+  thread-evaluator: mid
   cwv: high
   locks-transactions: high
   migrations: high
   queries: high
   security: high
-  thread-evaluator: high
