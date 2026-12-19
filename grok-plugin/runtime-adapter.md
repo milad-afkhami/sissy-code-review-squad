@@ -10,6 +10,7 @@ Apply this adapter only to Grok Build host mechanics. Keep the selected canonica
 - `${CLAUDE_PLUGIN_ROOT}` means that resolved absolute `{canonical_root}` path (so `${CLAUDE_PLUGIN_ROOT}/rules/code-review-standards.md`, `${CLAUDE_PLUGIN_ROOT}/scripts/classify_discussions.py`, and `${CLAUDE_PLUGIN_ROOT}/package.json` all resolve directly under `{canonical_root}`).
 - Resolve canonical relative paths (`commands/...`, `agents/...`, `rules/...`, `scripts/...`, `package.json`) under `{canonical_root}` — never from the reviewed repository or temporary worktree.
 - Run canonical `Read file:` steps with the Read tool. Run canonical bash blocks with the Shell tool.
+- Set `{runtime}` to `Grok Build` for GitLab summary notes, and pass `--runtime "Grok Build"` to `scripts/apply_verdicts.py`.
 
 ## GitLab MCP Translation
 

@@ -8,6 +8,7 @@ Apply this adapter only to host-specific mechanics. Keep the selected canonical 
 - Resolve the absolute plugin root as two directories above the selected `SKILL.md`.
 - `${CLAUDE_PLUGIN_ROOT}` means that resolved absolute plugin root.
 - Resolve canonical relative paths from the plugin root, never from the reviewed repository or temporary worktree.
+- Set `{runtime}` to `Codex` for GitLab summary notes, and pass `--runtime "Codex"` to `scripts/apply_verdicts.py`.
 
 ## Preflight Before Side Effects
 

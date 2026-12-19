@@ -21,7 +21,9 @@ Safety guarantees:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 import json
+import os
 from pathlib import Path
 import sys
 import urllib.error
@@ -329,11 +331,144 @@ def _one_line(text: str, limit: int = 220) -> str:
     return cleaned[: limit - 1].rstrip() + "…"
 
 
+def resolve_runtime(
+    runtime_arg: str | None = None,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    """Resolve the active host runtime without silently defaulting to Claude Code."""
+    if runtime_arg is not None and runtime_arg.strip():
+        return runtime_arg.strip()
+    env_map = os.environ if environ is None else environ
+    claude_flag = str(env_map.get("CLAUDECODE", "")).strip().lower()
+    if claude_flag and claude_flag not in {"0", "false", "no"}:
+        return "Claude Code"
+    return "unknown"
+
+
+def _runtime_models_key(runtime: str) -> str | None:
+    normalized = runtime.strip().lower()
+    mapping = {
+        "claude code": "claude",
+        "claude": "claude",
+        "antigravity": "antigravity",
+        "grok build": "grok",
+        "grok": "grok",
+        "codex": "codex",
+        "codex cli": "codex",
+    }
+    return mapping.get(normalized)
+
+
+def _parse_models_yml(models_path: Path) -> tuple[dict[str, dict[str, object]], dict[str, str]]:
+    """Minimal stdlib parser for config/models.yml tiers and agents."""
+    tiers: dict[str, dict[str, object]] = {}
+    agents: dict[str, str] = {}
+    if not models_path.is_file():
+        return tiers, agents
+
+    section: str | None = None
+    current_tier: str | None = None
+    current_nested: str | None = None
+
+    for raw_line in models_path.read_text(encoding="utf-8").splitlines():
+        stripped = raw_line.split("#", 1)[0].rstrip()
+        if not stripped.strip():
+            continue
+        indent = len(stripped) - len(stripped.lstrip(" "))
+        content = stripped.strip()
+        if indent == 0:
+            if content == "tiers:":
+                section = "tiers"
+            elif content == "agents:":
+                section = "agents"
+            else:
+                section = None
+            current_tier = None
+            current_nested = None
+            continue
+
+        if section == "tiers":
+            if indent == 2 and content.endswith(":"):
+                current_tier = content[:-1].strip()
+                tiers[current_tier] = {}
+                current_nested = None
+            elif indent == 4 and current_tier and ":" in content:
+                k, v = content.split(":", 1)
+                k = k.strip()
+                v = v.strip()
+                if v:
+                    tiers[current_tier][k] = v
+                    current_nested = None
+                else:
+                    tiers[current_tier][k] = {}
+                    current_nested = k
+            elif indent == 6 and current_tier and current_nested and ":" in content:
+                k, v = content.split(":", 1)
+                nested = tiers[current_tier].get(current_nested)
+                if isinstance(nested, dict):
+                    nested[k.strip()] = v.strip()
+        elif section == "agents" and indent == 2 and ":" in content:
+            k, v = content.split(":", 1)
+            agents[k.strip()] = v.strip()
+
+    return tiers, agents
+
+
+def _format_tier_summary(runtime: str, models_path: Path | None = None) -> str:
+    key = _runtime_models_key(runtime)
+    if key is None:
+        return "unknown"
+    path = (REPO_ROOT / "config" / "models.yml") if models_path is None else models_path
+    tiers, agents = _parse_models_yml(path)
+    parts: list[str] = []
+    for tier_name in ("low", "mid", "high"):
+        cfg = tiers.get(tier_name)
+        if not isinstance(cfg, dict) or key not in cfg:
+            continue
+        val = cfg[key]
+        if isinstance(val, dict):
+            model = str(val.get("model", "")).strip()
+            effort = str(val.get("reasoning_effort", "")).strip()
+            label = f"{model} ({effort})" if effort else model
+        else:
+            label = str(val).strip()
+        if label:
+            parts.append(f"`{tier_name}: {label}`")
+    if not parts:
+        return "unknown"
+
+    followup_agents = []
+    for agent_name in ("classify-mr-discussions", "discovery", "thread-evaluator"):
+        tier = agents.get(agent_name)
+        if tier:
+            followup_agents.append(f"`{agent_name}`: `{tier}`")
+    summary = " · ".join(parts)
+    if followup_agents:
+        summary += f" ({', '.join(followup_agents)})"
+    return summary
+
+
+def _extract_short_sha(meta: dict) -> str:
+    diff_refs = meta.get("diff_refs")
+    sha = ""
+    if isinstance(diff_refs, dict):
+        sha = str(diff_refs.get("head_sha") or "").strip()
+    if not sha:
+        sha = str(meta.get("head_sha") or "").strip()
+    return sha[:8] if sha else "unknown"
+
+
 def render_summary_note(
     plugin_version: str,
     expected_threads: dict[str, dict],
     validated_verdicts: list[dict],
     untouched_count: int,
+    *,
+    runtime: str = "unknown",
+    head_sha: str = "unknown",
+    discovery_source: str = "unknown",
+    models_path: Path | None = None,
 ) -> tuple[str, dict[str, int]]:
     """Render the exact Police Sissy summary note markdown and counts."""
     resolved = [v for v in validated_verdicts if v["verdict"] == "resolved"]
@@ -353,12 +488,17 @@ def render_summary_note(
         "untouched_count": untouched_count,
     }
 
+    short_sha = head_sha[:8] if head_sha and head_sha != "unknown" else "unknown"
+    runtime_label = runtime.strip() if runtime and runtime.strip() else "unknown"
+    discovery_label = discovery_source.strip() if discovery_source and discovery_source.strip() else "unknown"
+    tier_summary = _format_tier_summary(runtime_label, models_path=models_path)
+
     lines = [
         "![Police Sissy](https://milad-afkhami.com/images/blog/sissy/police-sissy.jpg){width=300 height=300}",
         "",
         "## Follow-Up Review Summary",
         "",
-        f"> **Reviewed by:** Sissy Code Review Squad v{plugin_version} — 👮 Police Sissy (Follow-Up)",
+        f"> **Reviewed by:** Sissy Code Review Squad v{plugin_version} — 👮 Police Sissy (Follow-Up) · `{runtime_label}` · commit `{short_sha}`",
         "",
         "### Thread Status",
         "",
@@ -419,6 +559,21 @@ def render_summary_note(
             f"💬 **{counts['open_disagreement_count']} disagreement(s) replied — awaiting your decision.** Review Police Sissy's position in each open thread and resolve it or reply."
         )
 
+    lines.extend(
+        [
+            "",
+            "<details>",
+            "<summary>Run configuration</summary>",
+            "",
+            f"- **Runtime:** `{runtime_label}`",
+            f"- **Commit:** `{short_sha}`",
+            f"- **Discovery cache:** `{discovery_label}`",
+            f"- **Model tiers (`config/models.yml`):** {tier_summary}",
+            "",
+            "</details>",
+        ]
+    )
+
     return "\n".join(lines) + "\n", counts
 
 
@@ -438,6 +593,9 @@ def apply_verdicts(
     verdicts_path: Path | None,
     untouched_only: int | None = None,
     plugin_version: str | None = None,
+    runtime: str | None = None,
+    discovery_source: str | None = None,
+    environ: Mapping[str, str] | None = None,
     dry_run: bool = False,
     request_fn=gitlab_request,
 ) -> dict:
@@ -454,9 +612,12 @@ def apply_verdicts(
     project_id = _require_non_empty_id(meta, "project_id", "mr_meta.json")
     mr_iid = _require_non_empty_id(meta, "mr_iid", "mr_meta.json")
     mr_url = meta.get("web_url") or None
+    short_sha = _extract_short_sha(meta)
+    resolved_runtime = resolve_runtime(runtime, environ=environ)
 
     if result_path is not None:
         classified = json.loads(result_path.read_text(encoding="utf-8"))
+        resolved_discovery = (discovery_source or "").strip() or "unknown"
     else:
         classified = {
             "addressed": [],
@@ -466,6 +627,7 @@ def apply_verdicts(
             "untouched_count": untouched_only,
             "total_unresolved": untouched_only,
         }
+        resolved_discovery = (discovery_source or "").strip() or "skipped"
 
     if verdicts_path is not None:
         raw_verdicts = json.loads(verdicts_path.read_text(encoding="utf-8"))
@@ -476,7 +638,13 @@ def apply_verdicts(
     actions = build_verdict_actions(project_id, mr_iid, validated_verdicts)
     version = _read_plugin_version(plugin_version)
     summary_body, counts = render_summary_note(
-        version, expected_threads, validated_verdicts, int(classified["untouched_count"])
+        version,
+        expected_threads,
+        validated_verdicts,
+        int(classified["untouched_count"]),
+        runtime=resolved_runtime,
+        head_sha=short_sha,
+        discovery_source=resolved_discovery,
     )
     q_pid = urllib.parse.quote(project_id, safe="")
     q_iid = urllib.parse.quote(mr_iid, safe="")
@@ -488,6 +656,9 @@ def apply_verdicts(
             "project_id": project_id,
             "mr_iid": mr_iid,
             "plugin_version": version,
+            "runtime": resolved_runtime,
+            "head_sha": short_sha,
+            "discovery_source": resolved_discovery,
             "action_count": len(actions),
             "actions": actions,
             "summary_endpoint": summary_endpoint,
@@ -561,6 +732,9 @@ def apply_verdicts(
         "project_id": project_id,
         "mr_iid": mr_iid,
         "plugin_version": version,
+        "runtime": resolved_runtime,
+        "head_sha": short_sha,
+        "discovery_source": resolved_discovery,
         "action_count": len(actions),
         "summary_note_id": str(summary_resp.get("id", "")),
         **counts,
@@ -580,6 +754,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--plugin-version", default=None, help="Override version read from package.json.")
     parser.add_argument(
+        "--runtime",
+        default=None,
+        help="Host runtime label (e.g., Antigravity, Grok Build, Codex, Claude Code). Defaults to CLAUDECODE env detection or 'unknown'.",
+    )
+    parser.add_argument(
+        "--discovery-source",
+        default=None,
+        help="Discovery cache status for this run (e.g., cached, fresh, skipped).",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Validate and print all planned GitLab API actions and summary note without writing.",
@@ -593,6 +777,8 @@ def main(argv: list[str] | None = None) -> int:
             verdicts_path=Path(args.verdicts).resolve() if args.verdicts else None,
             untouched_only=args.untouched_only,
             plugin_version=args.plugin_version,
+            runtime=args.runtime,
+            discovery_source=args.discovery_source,
             dry_run=args.dry_run,
         )
     except PartialApplyError as exc:

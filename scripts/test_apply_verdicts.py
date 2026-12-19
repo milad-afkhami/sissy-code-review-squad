@@ -351,7 +351,96 @@ class ApplyVerdictsSafetyAndExecutionTests(unittest.TestCase):
             self.assertEqual(0, rc)
             cli_out = json.loads(buf.getvalue())
             self.assertEqual(0, cli_out["action_count"])
+            self.assertEqual("skipped", cli_out["discovery_source"])
             self.assertIn("3 thread(s) still awaiting developer action", cli_out["summary_body"])
+            self.assertIn("<details>", cli_out["summary_body"])
+            self.assertIn("<summary>Run configuration</summary>", cli_out["summary_body"])
+
+    def test_run_metadata_header_and_details_respect_runtime_without_defaulting_to_claude(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            meta_p = _write_json(
+                root / "mr_meta.json",
+                {
+                    "project_id": "22107",
+                    "mr_iid": "158",
+                    "web_url": "https://hamgit.ir/org/repo/-/merge_requests/158",
+                    "diff_refs": {"head_sha": "abcdef1234567890"},
+                },
+            )
+            r1 = _write_json(
+                root / "r1.json",
+                {
+                    "addressed": [{"discussion_id": "d1", "new_path": "a.py", "new_line": 1, "notes": []}],
+                    "disagreements": [],
+                    "addressed_count": 1,
+                    "disagreement_count": 0,
+                    "untouched_count": 0,
+                    "total_unresolved": 1,
+                },
+            )
+            v1 = _write_json(
+                root / "v1.json",
+                [{"discussion_id": "d1", "verdict": "resolved", "explanation": "Fixed."}],
+            )
+
+            # 1. Explicit runtime (Antigravity) + cached discovery + commit SHA
+            out_agy = apply_verdicts.apply_verdicts(
+                meta_path=meta_p,
+                result_path=r1,
+                verdicts_path=v1,
+                plugin_version="2.13.0",
+                runtime="Antigravity",
+                discovery_source="cached",
+                environ={},
+                dry_run=True,
+            )
+            body_agy = out_agy["summary_body"]
+            self.assertEqual("Antigravity", out_agy["runtime"])
+            self.assertEqual("abcdef12", out_agy["head_sha"])
+            self.assertIn("· `Antigravity` · commit `abcdef12`", body_agy)
+            self.assertIn("- **Discovery cache:** `cached`", body_agy)
+            self.assertIn("`low: flash_lite` · `mid: flash` · `high: pro`", body_agy)
+
+            # 2. Grok Build runtime maps to grok tiers in models.yml
+            out_grok = apply_verdicts.apply_verdicts(
+                meta_path=meta_p,
+                result_path=r1,
+                verdicts_path=v1,
+                plugin_version="2.13.0",
+                runtime="Grok Build",
+                discovery_source="fresh",
+                environ={},
+                dry_run=True,
+            )
+            self.assertIn("`low: grok-4.7-low` · `mid: grok-4.7-medium` · `high: grok-4.7-high`", out_grok["summary_body"])
+
+            # 3. CLAUDECODE env var detects Claude Code without explicit --runtime
+            out_claude = apply_verdicts.apply_verdicts(
+                meta_path=meta_p,
+                result_path=r1,
+                verdicts_path=v1,
+                plugin_version="2.13.0",
+                environ={"CLAUDECODE": "1"},
+                dry_run=True,
+            )
+            self.assertEqual("Claude Code", out_claude["runtime"])
+            self.assertIn("· `Claude Code` · commit `abcdef12`", out_claude["summary_body"])
+            self.assertIn("`low: haiku` · `mid: sonnet` · `high: opus`", out_claude["summary_body"])
+
+            # 4. No --runtime and no CLAUDECODE must report 'unknown' explicitly (never default to Claude Code)
+            out_unknown = apply_verdicts.apply_verdicts(
+                meta_path=meta_p,
+                result_path=r1,
+                verdicts_path=v1,
+                plugin_version="2.13.0",
+                environ={},
+                dry_run=True,
+            )
+            self.assertEqual("unknown", out_unknown["runtime"])
+            self.assertIn("· `unknown` · commit `abcdef12`", out_unknown["summary_body"])
+            self.assertIn("- **Model tiers (`config/models.yml`):** unknown", out_unknown["summary_body"])
+            self.assertNotIn("Claude Code", out_unknown["summary_body"])
 
 
 if __name__ == "__main__":

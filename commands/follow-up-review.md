@@ -123,8 +123,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/discovery_cache.py" lookup \
   --mr-key "{project_id}:{mr_iid}"
 ```
 
-- If `hit` is `true`, read `{cache_path}` and store its contents as `{architecture_context}` — skip spawning `@agents/discovery.md`. (If `{architecture_context}` from an earlier `/sissy-squad` run on this repo is already in the current conversation and the fingerprint matches `{cache_path}`, you may reuse it without re-reading.)
-- If `hit` is `false` (or if `discovery_cache.py` fails — treat cache errors as non-fatal), spawn `@agents/discovery.md` with:
+- If `hit` is `true`, read `{cache_path}`, store its contents as `{architecture_context}`, and record `{discovery_source}` = `cached` — skip spawning `@agents/discovery.md`. (If `{architecture_context}` from an earlier `/sissy-squad` run on this repo is already in the current conversation and the fingerprint matches `{cache_path}`, you may reuse it without re-reading and still record `{discovery_source}` = `cached`.)
+- If `hit` is `false` (or if `discovery_cache.py` fails — treat cache errors as non-fatal), record `{discovery_source}` = `fresh` and spawn `@agents/discovery.md` with:
   - **Project Root**: `{worktree_path from Step 3b}`
   - **Changed Files**: List all `unique_files` from `batch_followup.py`, one per line
   - **MR Description**: `{description from Step 1 & 2 if available}`
@@ -170,16 +170,17 @@ Before Step 6, verify that every expected `discussion_id` listed in `batches_man
 
 Wait for all Thread Evaluator Agents to complete. Each agent returns a JSON **array** — flatten all arrays into a single JSON array and write it to `{run_dir}/verdicts.json`. `resolved`/`insufficient` (addressed) verdicts carry `discussion_id`, `verdict`, `explanation`, `confidence`; `conceded`/`countered`/`unsure` (disagreement) verdicts carry `discussion_id`, `verdict`, `reply`, `confidence`.
 
-Apply all verdicts serially and post the Police Sissy summary note in one command:
+Apply all verdicts serially and post the Police Sissy summary note in one command (include `--runtime "{runtime}"` when set by an active runtime adapter; otherwise omit `--runtime` so `apply_verdicts.py` detects `CLAUDECODE` or records `unknown`):
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/apply_verdicts.py" \
   --meta "{run_dir}/mr_meta.json" \
   --result "{result_path}" \
-  --verdicts "{run_dir}/verdicts.json"
+  --verdicts "{run_dir}/verdicts.json" \
+  --discovery-source "{discovery_source}"
 ```
 
-When `to_classify_count == 0` (or `addressed_count == 0` and `disagreement_count == 0`), skip worktree creation and run the summary-only mode instead:
+When `to_classify_count == 0` (or `addressed_count == 0` and `disagreement_count == 0`), skip worktree creation and run the summary-only mode instead (still passing `--runtime "{runtime}"` when set by an active runtime adapter):
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/apply_verdicts.py" \

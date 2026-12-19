@@ -270,8 +270,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/discovery_cache.py" lookup \
   --mr-key "{project_id}:{mr_iid}"
 ```
 
-- If `hit` is `true`, read `{cache_path}` and store its contents as `{architecture_context}` — skip spawning `@agents/discovery.md`.
-- If `hit` is `false` (or if `discovery_cache.py` fails — treat cache errors as non-fatal), spawn the Architecture Discovery agent (`@agents/discovery.md`) with:
+- If `hit` is `true`, read `{cache_path}`, store its contents as `{architecture_context}`, and record `{discovery_source}` = `cached` — skip spawning `@agents/discovery.md`.
+- If `hit` is `false` (or if `discovery_cache.py` fails — treat cache errors as non-fatal), record `{discovery_source}` = `fresh` and spawn the Architecture Discovery agent (`@agents/discovery.md`) with:
   - **Project Root**: `{worktree_path from Step 4}`
   - **Changed Files**: List all file paths from the diff, one per line
   - **MR Description**: `{MR description if available}`
@@ -397,11 +397,17 @@ Each agent returns:
 
 ### Step 9: Post Summary Note
 
-**First, read the plugin version:**
+**First, read the plugin version and resolve run metadata:**
 ```
 Read file: ${CLAUDE_PLUGIN_ROOT}/package.json
 ```
-Extract the `version` field (e.g., "2.8.0") and store as `{plugin_version}`.
+Extract the `version` field (e.g., "2.13.0") and store as `{plugin_version}`.
+
+Resolve the remaining header/config fields deterministically (do not guess):
+- `{runtime}`: use the value set by the active runtime adapter (`Antigravity`, `Grok Build`, `Codex`). If no runtime adapter is active, use `Claude Code` **only** when the shell environment variable `CLAUDECODE` is set (non-empty); otherwise use `unknown`.
+- `{short_sha}`: first 8 characters of `diff_refs.head_sha` from Step 2 (or `unknown` if absent).
+- `{discovery_source}`: `cached` or `fresh` from Step 5 (or `unknown` if unavailable).
+- `{tier_summary}`: the `low` / `mid` / `high` values for `{runtime}` from `${CLAUDE_PLUGIN_ROOT}/config/models.yml` (e.g., `` `low: flash_lite` · `mid: flash` · `high: pro` ``), or `unknown` if `{runtime}` is `unknown`.
 
 Create a summary note on the MR using `mcp__gitlab-mcp__create_merge_request_note`. Include **only** the agents in `{profile}`'s active set in the table below:
 
@@ -410,7 +416,7 @@ Create a summary note on the MR using `mcp__gitlab-mcp__create_merge_request_not
 
 ## Comprehensive Code Review Summary
 
-> **Reviewed by:** Sissy Code Review Squad v{plugin_version} (`{profile}` profile)
+> **Reviewed by:** Sissy Code Review Squad v{plugin_version} (`{profile}` profile) · `{runtime}` · commit `{short_sha}`
 
 {If any agents in the active profile were skipped, show:}
 > **Note:** Some agents were skipped for this review: {list of skipped agent names}
@@ -478,6 +484,17 @@ xychart-beta
 ---
 
 *Reviewed by The Squad ({profile}): {comma-separated list of active profile agents}*
+
+<details>
+<summary>Run configuration</summary>
+
+- **Runtime:** `{runtime}`
+- **Commit:** `{short_sha}`
+- **Profile:** `{profile}`
+- **Discovery cache:** `{discovery_source}`
+- **Model tiers (`config/models.yml`):** {tier_summary}
+
+</details>
 ```
 
 After the summary note is posted, send a desktop notification if supported:
