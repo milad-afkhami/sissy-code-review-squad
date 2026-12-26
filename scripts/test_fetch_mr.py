@@ -478,5 +478,77 @@ class ExtractGitDiffAndCommandTests(unittest.TestCase):
                 fetch_mr.resolve_repo_dir(workspace, "hamgit.ir", "behtarino/nonexistent/repo")
 
 
+class PickerTitleTests(unittest.TestCase):
+    def test_format_picker_title_normalizes_truncates_and_escapes_pango(self) -> None:
+        self.assertEqual(
+            "Fix <Input> & <Select> \"$USER\" `cmd`",
+            fetch_mr.format_picker_title('  Fix  <Input>\n& <Select>   "$USER" `cmd`  '),
+        )
+        self.assertEqual(
+            "Fix &lt;Input&gt; &amp; &lt;Select&gt; \"$USER\" `cmd`",
+            fetch_mr.format_picker_title(
+                '  Fix  <Input>\n& <Select>   "$USER" `cmd`  ',
+                pango=True,
+            ),
+        )
+        long_title = "feat: " + "a" * 120
+        truncated = fetch_mr.format_picker_title(long_title, max_len=40)
+        self.assertLessEqual(len(truncated), 40)
+        self.assertTrue(truncated.endswith("..."))
+        self.assertEqual("", fetch_mr.format_picker_title(None))
+        self.assertEqual("", fetch_mr.format_picker_title("   \n\t  "))
+
+    def test_picker_title_cli_reads_mr_data_and_handles_missing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mr_data = Path(tmp) / "mr_data.json"
+            mr_data.write_text(
+                json.dumps({"title": "Fix A & B <tag>"}),
+                encoding="utf-8",
+            )
+            pango = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT_DIR / "fetch_mr.py"),
+                    "picker-title",
+                    "--mr-data",
+                    str(mr_data),
+                    "--pango",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual("Fix A &amp; B &lt;tag&gt;\n", pango.stdout)
+
+            plain = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT_DIR / "fetch_mr.py"),
+                    "picker-title",
+                    "--mr-data",
+                    str(mr_data),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual("Fix A & B <tag>\n", plain.stdout)
+
+            missing = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT_DIR / "fetch_mr.py"),
+                    "picker-title",
+                    "--mr-data",
+                    str(Path(tmp) / "does-not-exist.json"),
+                    "--pango",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual("\n", missing.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
