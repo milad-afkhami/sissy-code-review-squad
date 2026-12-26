@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping
+import html
 import json
 import os
 from pathlib import Path
@@ -681,6 +682,28 @@ def cmd_fetch_followup(args: argparse.Namespace) -> dict:
     return result
 
 
+def format_picker_title(
+    title: str | None, *, pango: bool = False, max_len: int = 100
+) -> str:
+    """Normalize an MR title for safe single-line display in zenity/osascript pickers."""
+    cleaned = re.sub(r"\s+", " ", str(title or "")).strip()
+    if max_len >= 4 and len(cleaned) > max_len:
+        cleaned = cleaned[: max_len - 3].rstrip() + "..."
+    if pango:
+        cleaned = html.escape(cleaned, quote=False)
+    return cleaned
+
+
+def cmd_picker_title(args: argparse.Namespace) -> str:
+    """Read an MR title from mr_data.json and format it for the agent picker."""
+    try:
+        data = json.loads(Path(args.mr_data).read_text(encoding="utf-8"))
+        raw_title = data.get("title") if isinstance(data, dict) else ""
+    except (OSError, json.JSONDecodeError):
+        raw_title = ""
+    return format_picker_title(raw_title, pango=args.pango, max_len=args.max_len)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -709,7 +732,27 @@ def main(argv: list[str] | None = None) -> int:
     p_meta = sub.add_parser("fetch-meta", help="Fetch MR metadata only (project_id, mr_iid, branches).")
     p_meta.add_argument("--mr-url", required=True, help="GitLab merge request URL.")
 
+    p_title = sub.add_parser(
+        "picker-title",
+        help="Format the MR title from mr_data.json for safe display in zenity/osascript.",
+    )
+    p_title.add_argument("--mr-data", required=True, help="Path to mr_data.json written by fetch-review.")
+    p_title.add_argument(
+        "--pango",
+        action="store_true",
+        help="Escape &, <, and > for Zenity Pango markup.",
+    )
+    p_title.add_argument(
+        "--max-len",
+        type=int,
+        default=100,
+        help="Maximum character length before truncating with '...' (default: 100).",
+    )
+
     args = parser.parse_args(argv)
+    if args.cmd == "picker-title":
+        sys.stdout.write(cmd_picker_title(args) + "\n")
+        return 0
     if args.cmd == "fetch-review":
         out = cmd_fetch_review(args)
     elif args.cmd == "fetch-followup":

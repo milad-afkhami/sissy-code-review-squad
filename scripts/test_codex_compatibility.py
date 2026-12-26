@@ -362,6 +362,15 @@ class CodexCompatibilityTests(unittest.TestCase):
         self.assertIn("PICKER_UNAVAILABLE", orchestrator)
         self.assertIn("@agents/cwv.md", orchestrator)
 
+        picker_bash = bash_block_after(
+            "commands/sissy-squad.md",
+            "**3c. Show the picker and write the config in ONE bash block**",
+        )
+        self.assertIn("picker-title --mr-data \"$MR_DATA_PATH\" --pango", picker_bash)
+        self.assertIn("MR Title: $MR_TITLE_ZENITY", picker_bash)
+        self.assertIn('picker-title --mr-data "$MR_DATA_PATH")', picker_bash)
+        self.assertIn('\\nMR Title: ', picker_bash)
+
         for key, (agent_rel, avatar_rel, display_name) in expected_backend.items():
             with self.subTest(agent=key):
                 self.assertIn(key, schema_agents)

@@ -147,17 +147,23 @@ From your selection, build:
 
 - Include **only** the rows belonging to `{profile}`'s active agent set (from the Agent Catalog table in Step 7 below).
 - Substitute each `{{KEY}}` strictly with `TRUE`/`FALSE` from `.sissy/review-config.yml` (Step 3a) — **never prefill or override checkboxes with the recommendations**.
-- Substitute `{profile}`, `{recommended_summary}`, `{project_path}`, `{mr_iid}`, `{ACTIVE_KEYS}` (space-separated canonical keys for `{profile}`), and the active `ZENITY_ROWS` / `OSASCRIPT_ITEMS` + `OSASCRIPT_DEFAULTS` (the keys whose saved config is `TRUE`).
+- Substitute `{profile}`, `{recommended_summary}`, `{project_path}`, `{mr_iid}`, `{mr_data_path}`, `{ACTIVE_KEYS}` (space-separated canonical keys for `{profile}`), and the active `ZENITY_ROWS` / `OSASCRIPT_ITEMS` + `OSASCRIPT_DEFAULTS` (the keys whose saved config is `TRUE`).
 
 ```bash
 PROFILE="{profile}"
 ACTIVE_KEYS="{active_keys_space_separated}"
+MR_DATA_PATH="{mr_data_path}"
 PICKER_STATUS=0
 
 if command -v zenity >/dev/null 2>&1 && { [ "$(uname -s)" = "Darwin" ] || [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
+  MR_TITLE_ZENITY=$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fetch_mr.py" picker-title --mr-data "$MR_DATA_PATH" --pango)
+  MR_TITLE_LINE=""
+  if [ -n "$MR_TITLE_ZENITY" ]; then
+    MR_TITLE_LINE=$'\n'"MR Title: $MR_TITLE_ZENITY"
+  fi
   SELECTED_AGENTS=$(zenity --list --checklist \
     --title="Sissy Code Review Squad ($PROFILE)" \
-    --text="Reviewing {project_path} — MR !{mr_iid} (profile: $PROFILE)
+    --text="Reviewing {project_path} — MR !{mr_iid} (profile: $PROFILE)$MR_TITLE_LINE
 Recommended for this MR: {recommended_summary}
 Select agents to enable (checkboxes reflect your saved config):" \
     --column="✓" --column="Agent" --column="Rec" --column="Focus" \
@@ -166,12 +172,19 @@ Select agents to enable (checkboxes reflect your saved config):" \
     {ZENITY_ROWS_FOR_ACTIVE_PROFILE} \
     --separator=",") || PICKER_STATUS=$?
 elif [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; then
-  SELECTED_AGENTS=$(osascript -e '
-    set chosen to choose from list {{OSASCRIPT_ITEMS_FOR_ACTIVE_PROFILE}} with title "Sissy Code Review Squad ('"$PROFILE"')" with prompt "Reviewing {project_path} — MR !{mr_iid}\nRecommended: {recommended_summary}\nSelect agents to enable:" default items {{OSASCRIPT_DEFAULTS}} with multiple selections allowed and empty selection allowed
-    if chosen is false then error number -128
-    set AppleScript'\''s text item delimiters to ","
-    return chosen as text
-  ') || PICKER_STATUS=$?
+  MR_TITLE_PLAIN=$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fetch_mr.py" picker-title --mr-data "$MR_DATA_PATH")
+  SELECTED_AGENTS=$(osascript - "$MR_TITLE_PLAIN" <<'APPLESCRIPT'
+on run argv
+  set mrTitle to item 1 of argv
+  set titleLine to ""
+  if mrTitle is not "" then set titleLine to "\nMR Title: " & mrTitle
+  set chosen to choose from list {{OSASCRIPT_ITEMS_FOR_ACTIVE_PROFILE}} with title "Sissy Code Review Squad ({profile})" with prompt ("Reviewing {project_path} — MR !{mr_iid}" & titleLine & "\nRecommended: {recommended_summary}\nSelect agents to enable:") default items {{OSASCRIPT_DEFAULTS}} with multiple selections allowed and empty selection allowed
+  if chosen is false then error number -128
+  set AppleScript's text item delimiters to ","
+  return chosen as text
+end run
+APPLESCRIPT
+  ) || PICKER_STATUS=$?
 else
   echo "PICKER_UNAVAILABLE"
   exit 1
