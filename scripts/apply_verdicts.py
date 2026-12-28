@@ -567,6 +567,15 @@ def render_summary_note(
         "runtime": telemetry.normalize_runtime(runtime_label),
         "head_sha": short_sha,
         "discovery_source": discovery_label,
+        "model_tiers": tier_summary,
+        "total_unresolved": (
+            counts["resolved_count"]
+            + counts["conceded_count"]
+            + counts["insufficient_count"]
+            + counts["open_disagreement_count"]
+            + counts["untouched_count"]
+        ),
+        "evaluated_count": len(validated_verdicts),
         "counts": counts,
     }
     meta_json_compact = json.dumps(meta_payload, ensure_ascii=False, separators=(",", ":"))
@@ -752,8 +761,13 @@ def apply_verdicts(
             "runtime": resolved_runtime,
             "project_path": str(meta.get("project_path") or project_id),
             "mr_iid": str(mr_iid),
+            "mr_author": str((meta.get("author") or {}).get("username") or ""),
             "head_sha": short_sha,
             "discovery_source": resolved_discovery,
+            "total_unresolved": int(classified.get("total_unresolved", 0)),
+            "addressed_count": int(classified.get("addressed_count", 0)),
+            "disagreement_count": int(classified.get("disagreement_count", 0)),
+            "evaluated_count": len(validated_verdicts),
             "action_count": len(actions),
             **counts,
         },

@@ -46,7 +46,7 @@ First, run the bundled fetcher script to parse the MR URL, fetch MR metadata (`s
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fetch_mr.py" fetch-followup --mr-url "$ARGUMENTS" --runtime "{runtime}"
 ```
 
-(If `{runtime}` is not set by an active runtime adapter, omit `--runtime` so `fetch_mr.py` auto-detects from `CLAUDECODE` or reports `unknown`. If the command exits with code `42`, stop immediately and show the preflight policy error message to the user.)
+(Pass `--runtime "{runtime}"` when set by an active adapter, or omit it to let `fetch_mr.py` auto-detect the runtime or fall back to `unknown`. If the command exits with code `42`, stop immediately and show the preflight policy error message to the user.)
 
 Parse the JSON printed to stdout to get:
 - `run_dir`, `repo_dir`, `mr_meta_path`, `worksheet_path`

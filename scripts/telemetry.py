@@ -126,8 +126,9 @@ def detect_runtime(
     *,
     environ: Mapping[str, str] | None = None,
 ) -> str:
-    if explicit and str(explicit).strip() and str(explicit).strip().lower() != "unknown":
-        return normalize_runtime(explicit)
+    cleaned = str(explicit or "").strip()
+    if cleaned and cleaned.lower() != "unknown" and cleaned != "{runtime}":
+        return normalize_runtime(cleaned)
     env = os.environ if environ is None else environ
     if str(env.get("SISSY_RUNTIME", "")).strip():
         return normalize_runtime(env["SISSY_RUNTIME"])

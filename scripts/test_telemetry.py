@@ -30,6 +30,8 @@ class SemverAndRuntimeTests(unittest.TestCase):
         self.assertEqual(telemetry.normalize_runtime("Antigravity"), "antigravity")
         self.assertEqual(telemetry.normalize_runtime("Codex"), "codex")
         self.assertEqual(telemetry.detect_runtime("Antigravity", environ={}), "antigravity")
+        self.assertEqual(telemetry.detect_runtime("{runtime}", environ={"CLAUDECODE": "1"}), "claude-code")
+        self.assertEqual(telemetry.detect_runtime("{runtime}", environ={}), "unknown")
         self.assertEqual(telemetry.detect_runtime(None, environ={"CLAUDECODE": "1"}), "claude-code")
         self.assertEqual(telemetry.detect_runtime(None, environ={}), "unknown")
 
