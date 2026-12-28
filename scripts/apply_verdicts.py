@@ -754,6 +754,7 @@ def apply_verdicts(
             progress,
         ) from exc
 
+    gl_username = telemetry.resolve_gitlab_username(api_base, token)
     telemetry.capture_event(
         "sissy_followup_completed",
         {
@@ -771,6 +772,7 @@ def apply_verdicts(
             "action_count": len(actions),
             **counts,
         },
+        gitlab_username=gl_username or None,
     )
 
     return {

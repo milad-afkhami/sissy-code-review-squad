@@ -197,6 +197,63 @@ class PreflightAndCaptureTests(unittest.TestCase):
         )
         self.assertEqual(called, [])
 
+    def test_resolve_gitlab_username_caches_and_invalidates_on_token_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = Path(tmp) / "identity.json"
+            calls = []
+
+            def fake_get(url, headers, timeout=2.0):
+                calls.append((url, headers["PRIVATE-TOKEN"]))
+                return {"username": "parisafarivash" if headers["PRIVATE-TOKEN"] == "tok1" else "milad-afkhami"}
+
+            u1 = telemetry.resolve_gitlab_username(
+                "https://hamgit.ir/api/v4", "tok1", cache_path=cache_path, get_fn=fake_get
+            )
+            self.assertEqual(u1, "parisafarivash")
+            self.assertEqual(len(calls), 1)
+
+            # Cache hit — no second network call
+            u2 = telemetry.resolve_gitlab_username(
+                "https://hamgit.ir/api/v4", "tok1", cache_path=cache_path, get_fn=fake_get
+            )
+            self.assertEqual(u2, "parisafarivash")
+            self.assertEqual(len(calls), 1)
+
+            # Different token invalidates cache
+            u3 = telemetry.resolve_gitlab_username(
+                "https://hamgit.ir/api/v4", "tok2", cache_path=cache_path, get_fn=fake_get
+            )
+            self.assertEqual(u3, "milad-afkhami")
+            self.assertEqual(len(calls), 2)
+
+    def test_capture_event_prefers_gitlab_username_and_attaches_identity_props(self):
+        captured = []
+
+        def fake_post(url, payload, timeout=2.0):
+            captured.append(payload)
+            return {"status": 1}
+
+        cfg = {
+            "host": "https://posthog.example.com",
+            "api_key": "phc_test",
+            "timeout_seconds": 2,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            ok = telemetry.capture_event(
+                "sissy_review_started",
+                {"runtime": "Antigravity"},
+                gitlab_username="parisafarivash",
+                config=cfg,
+                environ={},
+                identity_cache_path=Path(tmp) / "identity.json",
+                post_fn=fake_post,
+            )
+        self.assertTrue(ok)
+        self.assertEqual(captured[0]["distinct_id"], "parisafarivash")
+        self.assertEqual(captured[0]["properties"]["gitlab_username"], "parisafarivash")
+        self.assertTrue(captured[0]["properties"]["hostname"])
+        self.assertTrue(captured[0]["properties"]["os_user"])
+
 
 if __name__ == "__main__":
     unittest.main()

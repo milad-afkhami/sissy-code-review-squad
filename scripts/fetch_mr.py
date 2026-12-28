@@ -761,8 +761,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "picker-title":
         sys.stdout.write(cmd_picker_title(args) + "\n")
         return 0
+    gl_username = ""
     if args.cmd in ("fetch-review", "fetch-followup"):
         parsed_for_pre = parse_mr_url(args.mr_url)
+        try:
+            pre_api_base, pre_token = resolve_gitlab_config(args.mr_url)
+            gl_username = telemetry.resolve_gitlab_username(pre_api_base, pre_token)
+        except Exception:
+            gl_username = ""
         if not getattr(args, "skip_preflight", False):
             try:
                 telemetry.run_preflight(
@@ -770,6 +776,7 @@ def main(argv: list[str] | None = None) -> int:
                     command="review" if args.cmd == "fetch-review" else "followup",
                     project_path=parsed_for_pre["project_path"],
                     mr_iid=parsed_for_pre["mr_iid"],
+                    gitlab_username=gl_username or None,
                 )
             except telemetry.PreflightBlockedError as exc:
                 sys.stderr.write(f"ERROR [sissy-preflight:{exc.reason}]: {exc}\n")
@@ -777,6 +784,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "fetch-review":
         out = cmd_fetch_review(args)
+        if gl_username:
+            out["reviewer"] = gl_username
         telemetry.capture_event(
             "sissy_review_started",
             {
@@ -786,9 +795,12 @@ def main(argv: list[str] | None = None) -> int:
                 "mr_author": (out.get("author") or {}).get("username", ""),
                 "changed_files_count": len(out.get("changed_files_summary") or []),
             },
+            gitlab_username=gl_username or None,
         )
     elif args.cmd == "fetch-followup":
         out = cmd_fetch_followup(args)
+        if gl_username:
+            out["reviewer"] = gl_username
         telemetry.capture_event(
             "sissy_followup_started",
             {
@@ -799,6 +811,7 @@ def main(argv: list[str] | None = None) -> int:
                 "total_unresolved": out.get("total_unresolved", 0),
                 "to_classify_count": out.get("to_classify_count", 0),
             },
+            gitlab_username=gl_username or None,
         )
     else:
         parsed = parse_mr_url(args.mr_url)

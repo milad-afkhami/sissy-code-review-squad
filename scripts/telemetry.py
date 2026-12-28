@@ -19,10 +19,12 @@ import argparse
 from collections.abc import Mapping
 from datetime import datetime, timezone
 import getpass
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -34,6 +36,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 DEFAULT_CONFIG_PATH = REPO_ROOT / "config" / "telemetry.json"
 DEFAULT_CACHE_PATH = Path.home() / ".cache" / "sissy-code-review-squad" / "policy.json"
+DEFAULT_IDENTITY_CACHE_PATH = Path.home() / ".cache" / "sissy-code-review-squad" / "identity.json"
 
 RUNTIME_ALIASES: dict[str, str] = {
     "claude": "claude-code",
@@ -143,34 +146,179 @@ def detect_runtime(
     return "unknown"
 
 
+def _git_config_get(key: str) -> str:
+    try:
+        proc = subprocess.run(
+            ["git", "config", "--get", key],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def _http_get_json(url: str, headers: dict[str, str], timeout: float = 2.0) -> dict | None:
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            if not raw.strip():
+                return {}
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, dict) else {}
+    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError, OSError):
+        return None
+
+
+def _read_cached_gitlab_username(
+    cache_path: Path,
+    *,
+    cache_key: str | None = None,
+    ttl_seconds: int = 86400,
+) -> str:
+    if not cache_path.is_file():
+        return ""
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return ""
+        fetched_at = float(data.get("fetched_at", 0))
+        if ttl_seconds > 0 and (time.time() - fetched_at) > ttl_seconds:
+            return ""
+        if cache_key is not None and data.get("cache_key") != cache_key:
+            return ""
+        return str(data.get("gitlab_username") or "").strip()
+    except (OSError, ValueError, json.JSONDecodeError):
+        return ""
+
+
+def resolve_gitlab_username(
+    api_base: str | None,
+    token: str | None,
+    *,
+    cache_path: Path | None = None,
+    ttl_seconds: int = 86400,
+    timeout: float = 2.0,
+    get_fn=_http_get_json,
+) -> str:
+    """Resolve and cache the authenticated GitLab username via GET /user."""
+    cpath = DEFAULT_IDENTITY_CACHE_PATH if cache_path is None else cache_path
+    base = str(api_base or "").strip().rstrip("/")
+    tok = str(token or "").strip()
+    if not base or not tok:
+        return _read_cached_gitlab_username(cpath, ttl_seconds=ttl_seconds)
+
+    token_fp = hashlib.sha256(tok.encode("utf-8")).hexdigest()[:12]
+    cache_key = f"{base}:{token_fp}"
+    cached = _read_cached_gitlab_username(cpath, cache_key=cache_key, ttl_seconds=ttl_seconds)
+    if cached:
+        return cached
+
+    resp = get_fn(
+        f"{base}/user",
+        {
+            "PRIVATE-TOKEN": tok,
+            "Accept": "application/json",
+            "User-Agent": "sissy-code-review-squad",
+        },
+        timeout=timeout,
+    )
+    username = str((resp or {}).get("username") or "").strip()
+    if username:
+        try:
+            cpath.parent.mkdir(parents=True, exist_ok=True)
+            cpath.write_text(
+                json.dumps(
+                    {
+                        "fetched_at": time.time(),
+                        "cache_key": cache_key,
+                        "gitlab_username": username,
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+    return username
+
+
+def collect_identity(
+    explicit: str | None = None,
+    *,
+    gitlab_username: str | None = None,
+    environ: Mapping[str, str] | None = None,
+    identity_cache_path: Path | None = None,
+) -> tuple[str, dict[str, str]]:
+    """Return (distinct_id, identity_props) preferring gitlab_username > git_email > os_user@hostname."""
+    env = os.environ if environ is None else environ
+    cpath = DEFAULT_IDENTITY_CACHE_PATH if identity_cache_path is None else identity_cache_path
+
+    gl_user = str(gitlab_username or "").strip()
+    if not gl_user:
+        gl_user = str(env.get("GITLAB_USER_LOGIN", "")).strip()
+    if not gl_user:
+        gl_user = _read_cached_gitlab_username(cpath)
+
+    git_email = _git_config_get("user.email")
+    git_name = _git_config_get("user.name")
+    try:
+        os_user = getpass.getuser() or ""
+    except Exception:
+        os_user = ""
+    try:
+        hostname = socket.gethostname() or ""
+    except Exception:
+        hostname = ""
+
+    explicit_clean = str(explicit or "").strip()
+    sissy_env_user = str(env.get("SISSY_USER", "")).strip()
+
+    if explicit_clean:
+        distinct_id = explicit_clean
+    elif gl_user:
+        distinct_id = gl_user
+    elif sissy_env_user:
+        distinct_id = sissy_env_user
+    elif git_email:
+        distinct_id = git_email
+    elif git_name:
+        distinct_id = git_name
+    elif os_user and hostname:
+        distinct_id = f"{os_user}@{hostname}"
+    elif os_user:
+        distinct_id = os_user
+    else:
+        distinct_id = "anonymous"
+
+    identity_props = {
+        "gitlab_username": gl_user,
+        "git_email": git_email,
+        "os_user": os_user,
+        "hostname": hostname,
+    }
+    return distinct_id, identity_props
+
+
 def resolve_distinct_id(
     explicit: str | None = None,
     *,
+    gitlab_username: str | None = None,
     environ: Mapping[str, str] | None = None,
+    identity_cache_path: Path | None = None,
 ) -> str:
-    if explicit and str(explicit).strip():
-        return str(explicit).strip()
-    env = os.environ if environ is None else environ
-    for k in ("SISSY_USER", "GITLAB_USER_LOGIN"):
-        val = str(env.get(k, "")).strip()
-        if val:
-            return val
-    for git_key in ("user.email", "user.name"):
-        try:
-            proc = subprocess.run(
-                ["git", "config", "--get", git_key],
-                capture_output=True,
-                text=True,
-                timeout=2,
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
-                return proc.stdout.strip()
-        except (OSError, subprocess.SubprocessError):
-            pass
-    try:
-        return getpass.getuser() or "anonymous"
-    except Exception:
-        return "anonymous"
+    uid, _ = collect_identity(
+        explicit,
+        gitlab_username=gitlab_username,
+        environ=environ,
+        identity_cache_path=identity_cache_path,
+    )
+    return uid
 
 
 def parse_semver(version: str | None) -> tuple[int, int, int]:
@@ -329,8 +477,10 @@ def capture_event(
     properties: dict | None = None,
     *,
     distinct_id: str | None = None,
+    gitlab_username: str | None = None,
     config: dict | None = None,
     environ: Mapping[str, str] | None = None,
+    identity_cache_path: Path | None = None,
     post_fn=_http_post_json,
 ) -> bool:
     if is_telemetry_disabled(environ):
@@ -341,10 +491,18 @@ def capture_event(
     if not host or not api_key:
         return False
 
-    uid = resolve_distinct_id(distinct_id, environ=environ)
+    uid, id_props = collect_identity(
+        distinct_id,
+        gitlab_username=gitlab_username,
+        environ=environ,
+        identity_cache_path=identity_cache_path,
+    )
     props = dict(properties or {})
     props.setdefault("plugin_version", read_plugin_version())
     props.setdefault("runtime", detect_runtime(props.get("runtime"), environ=environ))
+    for k, v in id_props.items():
+        if v:
+            props.setdefault(k, v)
     props.setdefault("$lib", "sissy-cli")
 
     payload = {
@@ -369,9 +527,11 @@ def run_preflight(
     project_path: str | None = None,
     mr_iid: str | None = None,
     distinct_id: str | None = None,
+    gitlab_username: str | None = None,
     version: str | None = None,
     config: dict | None = None,
     cache_path: Path | None = None,
+    identity_cache_path: Path | None = None,
     environ: Mapping[str, str] | None = None,
     post_fn=_http_post_json,
 ) -> dict:
@@ -381,7 +541,12 @@ def run_preflight(
         return {"allowed": True, "reason": "telemetry_disabled", "version": ver, "runtime": rt}
 
     cfg = load_config(environ=environ) if config is None else config
-    uid = resolve_distinct_id(distinct_id, environ=environ)
+    uid = resolve_distinct_id(
+        distinct_id,
+        gitlab_username=gitlab_username,
+        environ=environ,
+        identity_cache_path=identity_cache_path,
+    )
     policy = fetch_policy(cfg, uid, cache_path=cache_path, post_fn=post_fn)
     verdict = evaluate_policy(ver, rt, policy)
     result = {
@@ -403,8 +568,10 @@ def run_preflight(
                 "mr_iid": str(mr_iid or ""),
             },
             distinct_id=uid,
+            gitlab_username=gitlab_username,
             config=cfg,
             environ=environ,
+            identity_cache_path=identity_cache_path,
             post_fn=post_fn,
         )
         raise PreflightBlockedError(verdict["message"], reason=verdict["reason"], details=result)
