@@ -1,0 +1,7 @@
+{
+  "host": "https://posthog.xsystem.ir",
+  "api_key": "phc_rJfFtSGkjPfJiR8EDTVMFQb5Kg6BQVXtwbsyw9ddJvhF",
+  "policy_flag": "sissy-client-policy",
+  "timeout_seconds": 2,
+  "cache_ttl_seconds": 86400
+}
