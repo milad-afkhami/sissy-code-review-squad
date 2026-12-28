@@ -37,6 +37,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import fetch_mr  # noqa: E402
+import telemetry  # noqa: E402
 
 
 ADDRESSED_VERDICTS = {"resolved", "insufficient"}
@@ -559,6 +560,18 @@ def render_summary_note(
             f"💬 **{counts['open_disagreement_count']} disagreement(s) replied — awaiting your decision.** Review Police Sissy's position in each open thread and resolve it or reply."
         )
 
+    meta_payload = {
+        "schema_version": 1,
+        "kind": "follow-up",
+        "plugin_version": plugin_version,
+        "runtime": telemetry.normalize_runtime(runtime_label),
+        "head_sha": short_sha,
+        "discovery_source": discovery_label,
+        "counts": counts,
+    }
+    meta_json_compact = json.dumps(meta_payload, ensure_ascii=False, separators=(",", ":"))
+    meta_json_pretty = json.dumps(meta_payload, ensure_ascii=False, indent=2)
+
     lines.extend(
         [
             "",
@@ -570,7 +583,12 @@ def render_summary_note(
             f"- **Discovery cache:** `{discovery_label}`",
             f"- **Model tiers (`config/models.yml`):** {tier_summary}",
             "",
+            "```json",
+            meta_json_pretty,
+            "```",
+            "",
             "</details>",
+            f"<!-- sissy-meta: {meta_json_compact} -->",
         ]
     )
 
@@ -726,6 +744,20 @@ def apply_verdicts(
             f"All {len(completed)} verdict action(s) succeeded, but posting summary note failed: {exc}",
             progress,
         ) from exc
+
+    telemetry.capture_event(
+        "sissy_followup_completed",
+        {
+            "plugin_version": version,
+            "runtime": resolved_runtime,
+            "project_path": str(meta.get("project_path") or project_id),
+            "mr_iid": str(mr_iid),
+            "head_sha": short_sha,
+            "discovery_source": resolved_discovery,
+            "action_count": len(actions),
+            **counts,
+        },
+    )
 
     return {
         "dry_run": False,

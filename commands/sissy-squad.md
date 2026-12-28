@@ -56,8 +56,10 @@ Example: /sissy-squad https://gitlab.com/your-org/your-project/-/merge_requests/
 Run the bundled MR fetcher script once (before the agent picker) so its metadata and changed-file summary power the picker's MR-based agent recommendations while keeping the full diff on disk for the rest of the review:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fetch_mr.py" fetch-review --mr-url "$ARGUMENTS"
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fetch_mr.py" fetch-review --mr-url "$ARGUMENTS" --runtime "{runtime}"
 ```
+
+(If `{runtime}` is not set by an active runtime adapter, omit `--runtime` so `fetch_mr.py` auto-detects from `CLAUDECODE` or reports `unknown`. If the command exits with code `42`, stop immediately and show the preflight policy error message to the user.)
 
 Parse the JSON printed to stdout to get:
 
@@ -507,10 +509,42 @@ xychart-beta
 - **Discovery cache:** `{discovery_source}`
 - **Model tiers (`config/models.yml`):** {tier_summary}
 
-</details>
+```json
+{
+  "schema_version": 1,
+  "kind": "initial-review",
+  "plugin_version": "{plugin_version}",
+  "profile": "{profile}",
+  "runtime": "{runtime}",
+  "head_sha": "{short_sha}",
+  "discovery_source": "{discovery_source}",
+  "verdict": "{verdict}",
+  "agents_recommended": ["..."],
+  "agents_enabled": ["..."],
+  "agents_skipped": ["..."],
+  "counts": {
+    "blocking": 0,
+    "suggestions": 0,
+    "nits": 0,
+    "questions": 0
+  }
+}
 ```
 
-After the summary note is posted, send a desktop notification if supported:
+</details>
+<!-- sissy-meta: {"schema_version":1,"kind":"initial-review","plugin_version":"{plugin_version}","profile":"{profile}","runtime":"{runtime}","head_sha":"{short_sha}","verdict":"{verdict}","counts":{"blocking":0,"suggestions":0,"nits":0,"questions":0}} -->
+```
+
+After the summary note is posted, emit a lightweight completion telemetry event (fire-and-forget, never fails the review):
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/telemetry.py" capture \
+  --event sissy_review_completed \
+  --runtime "{runtime}" \
+  --props-json '{"project_path":"{project_path}","mr_iid":"{mr_iid}","profile":"{profile}","head_sha":"{short_sha}","discovery_source":"{discovery_source}","verdict":"{verdict}","blocking_count":{blocking_total},"suggestions_count":{suggestions_total},"nits_count":{nits_total},"questions_count":{questions_total}}' || true
+```
+
+Then send a desktop notification if supported:
 
 ```bash
 if command -v notify-send >/dev/null 2>&1; then

@@ -33,6 +33,10 @@ import urllib.request
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import telemetry  # noqa: E402
 
 
 MR_URL_RE = re.compile(
@@ -724,10 +728,14 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional list of file paths to include in changed_files.",
     )
+    p_rev.add_argument("--runtime", default=None, help="Host runtime label (e.g., Antigravity, Grok Build, Codex, Claude Code).")
+    p_rev.add_argument("--skip-preflight", action="store_true", help="Skip remote version/runtime preflight check.")
 
     p_fu = sub.add_parser("fetch-followup", help="Fetch MR metadata, discussions, and prep worksheet.")
     p_fu.add_argument("--mr-url", required=True, help="GitLab merge request URL.")
     p_fu.add_argument("--out-dir", default=None, help="Output directory for followup artifacts.")
+    p_fu.add_argument("--runtime", default=None, help="Host runtime label (e.g., Antigravity, Grok Build, Codex, Claude Code).")
+    p_fu.add_argument("--skip-preflight", action="store_true", help="Skip remote version/runtime preflight check.")
 
     p_meta = sub.add_parser("fetch-meta", help="Fetch MR metadata only (project_id, mr_iid, branches).")
     p_meta.add_argument("--mr-url", required=True, help="GitLab merge request URL.")
@@ -753,10 +761,45 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "picker-title":
         sys.stdout.write(cmd_picker_title(args) + "\n")
         return 0
+    if args.cmd in ("fetch-review", "fetch-followup"):
+        parsed_for_pre = parse_mr_url(args.mr_url)
+        if not getattr(args, "skip_preflight", False):
+            try:
+                telemetry.run_preflight(
+                    runtime=getattr(args, "runtime", None),
+                    command="review" if args.cmd == "fetch-review" else "followup",
+                    project_path=parsed_for_pre["project_path"],
+                    mr_iid=parsed_for_pre["mr_iid"],
+                )
+            except telemetry.PreflightBlockedError as exc:
+                sys.stderr.write(f"ERROR [sissy-preflight:{exc.reason}]: {exc}\n")
+                return 42
+
     if args.cmd == "fetch-review":
         out = cmd_fetch_review(args)
+        telemetry.capture_event(
+            "sissy_review_started",
+            {
+                "runtime": getattr(args, "runtime", None),
+                "project_path": out.get("project_path", ""),
+                "mr_iid": str(out.get("mr_iid", "")),
+                "mr_author": (out.get("author") or {}).get("username", ""),
+                "changed_files_count": len(out.get("changed_files_summary") or []),
+            },
+        )
     elif args.cmd == "fetch-followup":
         out = cmd_fetch_followup(args)
+        telemetry.capture_event(
+            "sissy_followup_started",
+            {
+                "runtime": getattr(args, "runtime", None),
+                "project_path": out.get("project_path", ""),
+                "mr_iid": str(out.get("mr_iid", "")),
+                "mr_author": (out.get("author") or {}).get("username", ""),
+                "total_unresolved": out.get("total_unresolved", 0),
+                "to_classify_count": out.get("to_classify_count", 0),
+            },
+        )
     else:
         parsed = parse_mr_url(args.mr_url)
         api_base, token = resolve_gitlab_config(args.mr_url)

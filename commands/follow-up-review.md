@@ -43,8 +43,10 @@ continue to require the ordinary source-based evaluation.
 First, run the bundled fetcher script to parse the MR URL, fetch MR metadata (`source_branch`, `description`, `diff_refs`, `author.username`), paginate all MR discussions, and run `classify_discussions.py prep`:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fetch_mr.py" fetch-followup --mr-url "$ARGUMENTS"
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fetch_mr.py" fetch-followup --mr-url "$ARGUMENTS" --runtime "{runtime}"
 ```
+
+(If `{runtime}` is not set by an active runtime adapter, omit `--runtime` so `fetch_mr.py` auto-detects from `CLAUDECODE` or reports `unknown`. If the command exits with code `42`, stop immediately and show the preflight policy error message to the user.)
 
 Parse the JSON printed to stdout to get:
 - `run_dir`, `repo_dir`, `mr_meta_path`, `worksheet_path`
