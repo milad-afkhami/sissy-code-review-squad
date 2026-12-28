@@ -26,8 +26,9 @@ $ARGUMENTS
 
 - [ ] Atomic commits (one logical change per commit)
 - [ ] No "WIP" or temporary commits
-- [ ] Commits rebased to clean history
-- [ ] No merge commits from main into feature branch
+- [ ] Commits rebased onto the target branch with a clean, logical history
+- [ ] No merge commits from main/master into the feature branch
+- [ ] **Never suggest squashing the entire branch into a single commit** (or soft-resetting and recommitting the whole tree as one commit). When history contains dead intermediate commits, fixups, or rewrites, recommend an interactive rebase (`git rebase -i`) that folds fixups into their corresponding logical commits while keeping each distinct change as its own atomic commit.
 
 ### Jira/Issue References
 
