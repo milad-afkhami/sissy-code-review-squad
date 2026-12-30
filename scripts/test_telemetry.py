@@ -251,8 +251,50 @@ class PreflightAndCaptureTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(captured[0]["distinct_id"], "parisafarivash")
         self.assertEqual(captured[0]["properties"]["gitlab_username"], "parisafarivash")
+        self.assertEqual(captured[0]["properties"]["runtime"], "antigravity")
         self.assertTrue(captured[0]["properties"]["hostname"])
         self.assertTrue(captured[0]["properties"]["os_user"])
+
+    def test_capture_event_normalizes_runtime_and_verdict(self):
+        captured = []
+
+        def fake_post(url, payload, timeout=2.0):
+            captured.append(payload)
+            return {"status": 1}
+
+        cfg = {"host": "https://posthog.example.com", "api_key": "phc_test", "timeout_seconds": 2}
+        with tempfile.TemporaryDirectory() as tmp:
+            id_cache = Path(tmp) / "identity.json"
+            telemetry.capture_event(
+                "sissy_review_completed",
+                {"runtime": "Grok Build", "verdict": "CHANGES REQUESTED"},
+                gitlab_username="parisafarivash",
+                config=cfg,
+                environ={},
+                identity_cache_path=id_cache,
+                post_fn=fake_post,
+            )
+            telemetry.capture_event(
+                "sissy_review_completed",
+                {"runtime": "grok", "verdict": "changes_requested"},
+                gitlab_username="parisafarivash",
+                config=cfg,
+                environ={},
+                identity_cache_path=id_cache,
+                post_fn=fake_post,
+            )
+            telemetry.capture_event(
+                "sissy_review_completed",
+                {"runtime": "Antigravity", "verdict": "needs-discussion"},
+                gitlab_username="work.vahedi",
+                config=cfg,
+                environ={},
+                identity_cache_path=id_cache,
+                post_fn=fake_post,
+            )
+
+        self.assertEqual([c["properties"]["runtime"] for c in captured], ["grok-build", "grok-build", "antigravity"])
+        self.assertEqual([c["properties"]["verdict"] for c in captured], ["CHANGES_REQUESTED", "CHANGES_REQUESTED", "NEEDS_DISCUSSION"])
 
 
 if __name__ == "__main__":

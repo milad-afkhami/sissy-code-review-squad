@@ -509,6 +509,8 @@ xychart-beta
 - **Discovery cache:** `{discovery_source}`
 - **Model tiers (`config/models.yml`):** {tier_summary}
 
+Use one of `APPROVED`, `CHANGES_REQUESTED`, or `NEEDS_DISCUSSION` for `{verdict}` in the JSON metadata and telemetry below.
+
 ```json
 {
   "schema_version": 1,

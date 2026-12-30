@@ -472,6 +472,13 @@ def evaluate_policy(version: str, runtime: str, policy: dict | None) -> dict:
     return {"allowed": True, "reason": "ok", "message": ""}
 
 
+def normalize_verdict(raw: str | None) -> str:
+    if not raw:
+        return ""
+    cleaned = re.sub(r"[\s-]+", "_", str(raw).strip().upper())
+    return cleaned
+
+
 def capture_event(
     event: str,
     properties: dict | None = None,
@@ -499,7 +506,9 @@ def capture_event(
     )
     props = dict(properties or {})
     props.setdefault("plugin_version", read_plugin_version())
-    props.setdefault("runtime", detect_runtime(props.get("runtime"), environ=environ))
+    props["runtime"] = detect_runtime(props.get("runtime"), environ=environ)
+    if "verdict" in props and props["verdict"] is not None:
+        props["verdict"] = normalize_verdict(props["verdict"])
     for k, v in id_props.items():
         if v:
             props.setdefault(k, v)
